@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"tthoron/backend/internal/config"
+	"tthoron/backend/internal/modules/admin"
 	"tthoron/backend/internal/modules/auth"
 	"tthoron/backend/internal/modules/catalog"
 	"tthoron/backend/internal/modules/chat"
@@ -33,7 +34,9 @@ type App struct {
 	db     *db.DB
 	rdb    redisx.Store
 	credit *credit.Service
+	admin  *admin.Service
 	srv    *http.Server
+	asrv   *http.Server
 }
 
 func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error) {
@@ -102,25 +105,26 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	}
 	ch.Register(authed)
 	use.Register(authed)
-	v1.GET("/config", func(c *gin.Context) {
-		c.JSON(200, gin.H{"min_app_version": "0.1.0", "maintenance": false, "features": gin.H{"weave": false, "image": false, "video": false}})
-	})
+	adm := admin.New(cfg, d, r, au, cat, crd, sub, log)
+	v1.GET("/config", httpx.Handle(func(c *gin.Context) (any, error) { return adm.PublicConfig(c.Request.Context()) }))
 
-	return &App{cfg: cfg, log: log, db: d, rdb: r, credit: crd,
-		srv: &http.Server{Addr: cfg.HTTPAddr, Handler: engine, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 120 * time.Second}}, nil
+	return &App{cfg: cfg, log: log, db: d, rdb: r, credit: crd, admin: adm,
+		srv:  &http.Server{Addr: cfg.HTTPAddr, Handler: engine, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 120 * time.Second},
+		asrv: &http.Server{Addr: cfg.Admin.Addr, Handler: adm.Engine(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 120 * time.Second}}, nil
 }
 
 // Run serves until ctx is cancelled, then drains (01 §7.8, simplified).
 func (a *App) Run(ctx context.Context) error {
 	go a.sweeper(ctx)
-	errc := make(chan error, 1)
-	go func() {
-		a.log.Info("api listening", "addr", a.cfg.HTTPAddr)
-		if err := a.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errc <- err
-		}
-		close(errc)
-	}()
+	errc := make(chan error, 2)
+	for name, srv := range map[string]*http.Server{"api": a.srv, "admin api": a.asrv} {
+		go func() {
+			a.log.Info(name+" listening", "addr", srv.Addr)
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- err
+			}
+		}()
+	}
 	select {
 	case err := <-errc:
 		return err
@@ -129,7 +133,7 @@ func (a *App) Run(ctx context.Context) error {
 	a.log.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := a.srv.Shutdown(sctx)
+	err := errors.Join(a.srv.Shutdown(sctx), a.asrv.Shutdown(sctx))
 	a.db.Close()
 	_ = a.rdb.Close()
 	return err
@@ -148,6 +152,11 @@ func (a *App) sweeper(ctx context.Context) {
 				a.log.Error("hold sweep failed", "err", err)
 			} else if n > 0 {
 				a.log.Warn("released expired holds", "count", n)
+			}
+			if n, err := a.admin.ExpireApprovals(ctx); err != nil {
+				a.log.Error("approval expiry failed", "err", err)
+			} else if n > 0 {
+				a.log.Info("expired stale approvals", "count", n)
 			}
 		}
 	}

@@ -27,6 +27,9 @@ const (
 	Overloaded         Code = "overloaded"
 	ProviderDown       Code = "provider.unavailable"
 	AmountBelowMin     Code = "validation.amount_below_minimum"
+	Suspended          Code = "account.suspended"
+	Forbidden          Code = "forbidden"
+	ConflictState      Code = "conflict.state"
 	Internal           Code = "internal"
 )
 
@@ -35,7 +38,8 @@ var status = map[Code]int{
 	AuthInvalid: 401, AuthExpired: 401, AuthReuse: 401,
 	CreditsInsufficent: 402, PaymentFailed: 402,
 	PlanModelNotAllow: 403, PlanLimit: 403, PlanFeature: 403,
-	NotFound: 404, Conflict: 409, IdemConflict: 409,
+	Suspended: 403, Forbidden: 403,
+	NotFound: 404, Conflict: 409, ConflictState: 409, IdemConflict: 409,
 	OTPLocked: 429, RateLimited: 429,
 	ProviderDown: 502, Overloaded: 503, Internal: 500,
 }

@@ -94,7 +94,8 @@ func (s *Service) load(ctx context.Context) error {
 		FROM app.models m
 		JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now()
 		              ORDER BY effective_from DESC LIMIT 1) p ON true
-		WHERE m.status <> 'disabled' ORDER BY m.sort`)
+		JOIN app.providers pr ON pr.id = m.provider_id
+		WHERE m.status <> 'disabled' AND pr.status <> 'disabled' ORDER BY m.sort`)
 	if err != nil {
 		return err
 	}
@@ -120,6 +121,13 @@ func (s *Service) load(ctx context.Context) error {
 	s.models, s.plans, s.products, s.at = models, plans, products, time.Now()
 	s.mu.Unlock()
 	return nil
+}
+
+// Invalidate drops the cache so admin edits show up on the next read (other instances within 30 s).
+func (s *Service) Invalidate() {
+	s.mu.Lock()
+	s.at = time.Time{}
+	s.mu.Unlock()
 }
 
 func (s *Service) Models(ctx context.Context) ([]Model, error) {

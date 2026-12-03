@@ -156,25 +156,36 @@ type Tokens struct {
 	IsNewUser    bool   `json:"is_new_user"`
 }
 
-func (s *Service) VerifyOTP(ctx context.Context, ip, ua string, req VerifyReq) (Tokens, error) {
-	key := "otpc:" + req.ChallengeID
+// CheckOTP verifies and consumes a challenge, returning its channel and destination.
+// Shared by user sign-in and admin sign-in (which never creates users).
+func (s *Service) CheckOTP(ctx context.Context, challengeID, code string) (channel, dest string, err error) {
+	key := "otpc:" + challengeID
 	h, err := s.rdb.GetHash(ctx, key)
 	if err != nil {
-		return Tokens{}, apperr.Wrap(err, "load otp")
+		return "", "", apperr.Wrap(err, "load otp")
 	}
 	if len(h) == 0 {
-		return Tokens{}, apperr.New(apperr.OTPInvalid, "Code expired. Request a new one.")
+		return "", "", apperr.New(apperr.OTPInvalid, "Code expired. Request a new one.")
 	}
 	attempts, _ := s.rdb.IncrHash(ctx, key, "attempts")
 	if attempts > otpMaxAttempts {
 		s.rdb.Del(ctx, key)
-		return Tokens{}, apperr.New(apperr.OTPLocked, "Too many attempts. Request a new code.")
+		return "", "", apperr.New(apperr.OTPLocked, "Too many attempts. Request a new code.")
 	}
-	if subtle.ConstantTimeCompare([]byte(h["mac"]), []byte(s.mac(req.ChallengeID, strings.TrimSpace(req.Code)))) != 1 {
-		return Tokens{}, apperr.New(apperr.OTPInvalid, "That code isn't right.",
+	if subtle.ConstantTimeCompare([]byte(h["mac"]), []byte(s.mac(challengeID, strings.TrimSpace(code)))) != 1 {
+		return "", "", apperr.New(apperr.OTPInvalid, "That code isn't right.",
 			map[string]any{"attempts_left": otpMaxAttempts - attempts})
 	}
 	s.rdb.Del(ctx, key) // single use
+	return h["channel"], h["dest"], nil
+}
+
+func (s *Service) VerifyOTP(ctx context.Context, ip, ua string, req VerifyReq) (Tokens, error) {
+	channel, dest, err := s.CheckOTP(ctx, req.ChallengeID, req.Code)
+	if err != nil {
+		return Tokens{}, err
+	}
+	h := map[string]string{"channel": channel, "dest": dest}
 
 	deviceID, err := uuid.Parse(req.DeviceID)
 	if err != nil {
@@ -216,7 +227,7 @@ func (s *Service) VerifyOTP(ctx context.Context, ip, ua string, req VerifyReq) (
 			}
 		}
 		if u.Status == "suspended" {
-			return apperr.New("account.suspended", "This account is suspended.")
+			return apperr.New(apperr.Suspended, "This account is suspended.")
 		}
 		userID, risk = u.ID, u.RiskTier
 		return s.db.Conn(ctx).Raw(`SELECT id FROM app.workspaces WHERE owner_id = ? AND kind = 'personal'`, userID).Row().Scan(&wsID)

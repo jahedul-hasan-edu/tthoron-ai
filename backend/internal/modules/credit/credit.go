@@ -362,3 +362,98 @@ func (s *Service) Register(authed *gin.RouterGroup, ensureDaily DailyEnsurer) {
 		return gin.H{"items": items, "next_cursor": next}, err
 	}))
 }
+
+// ── Admin operations (admin SPEC §4: AdjustTx, reversal) ─────────────────
+
+// ledgerDone reports whether a ledger row with this idempotency key exists (re-driven admin actions are no-ops).
+func (s *Service) ledgerDone(ctx context.Context, idem string) (bool, error) {
+	var ok bool
+	err := s.db.Conn(ctx).Raw(`SELECT EXISTS(SELECT 1 FROM app.credit_ledger WHERE idempotency_key = ?)`, idem).Row().Scan(&ok)
+	return ok, err
+}
+
+func (s *Service) adminLedger(ctx context.Context, walletID uuid.UUID, kind string, amount, after int64, label, refType string, refID *uuid.UUID, idem string, actor uuid.UUID) error {
+	return s.db.Conn(ctx).Exec(`INSERT INTO app.credit_ledger (id, wallet_id, kind, amount_mc, balance_after_mc, label, ref_type, ref_id, idempotency_key, actor_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ids.New(), walletID, kind, amount, after, label, refType, refID, idem, actor).Error
+}
+
+// Adjust applies a signed manual adjustment. Positive amounts create an 'adjust' grant valid for
+// validity; negative amounts consume available (unheld) credits. Idempotent on idem.
+func (s *Service) Adjust(ctx context.Context, workspaceID uuid.UUID, amountMC int64, label string, validity time.Duration, actor uuid.UUID, idem string) (int64, error) {
+	if amountMC == 0 {
+		return 0, apperr.New(apperr.Validation, "amount must not be zero")
+	}
+	var bal int64
+	err := s.db.WithTx(ctx, func(ctx context.Context) error {
+		w, err := s.lock(ctx, workspaceID)
+		if err != nil {
+			return err
+		}
+		bal = w.BalanceMC
+		if done, err := s.ledgerDone(ctx, idem); err != nil || done {
+			return err
+		}
+		var ref *uuid.UUID
+		if amountMC > 0 {
+			gid := ids.New()
+			ref = &gid
+			if err := s.db.Conn(ctx).Exec(`INSERT INTO app.credit_grants (id, wallet_id, source, amount_mc, remaining_mc, expires_at, ref_id)
+				VALUES (?, ?, 'adjust', ?, ?, ?, ?)`, gid, w.ID, amountMC, amountMC, time.Now().Add(validity), idem).Error; err != nil {
+				return err
+			}
+		} else {
+			if avail := w.BalanceMC - w.HeldMC; -amountMC > avail {
+				return apperr.New(apperr.Validation, "Deduction exceeds the available balance", map[string]any{"available_mc": avail})
+			}
+			if err := s.debitGrants(ctx, w.ID, -amountMC); err != nil {
+				return err
+			}
+		}
+		bal = w.BalanceMC + amountMC
+		if err := s.db.Conn(ctx).Exec(`UPDATE app.credit_wallets SET balance_mc = ?, updated_at = now() WHERE id = ?`, bal, w.ID).Error; err != nil {
+			return err
+		}
+		return s.adminLedger(ctx, w.ID, "adjust", amountMC, bal, label, "admin", ref, idem, actor)
+	})
+	return bal, err
+}
+
+// Reverse claws back the unused remainder of the grant identified by grantRef (refunds).
+// Returns the amount reversed. Idempotent on idem.
+func (s *Service) Reverse(ctx context.Context, workspaceID uuid.UUID, grantRef, label string, actor uuid.UUID, idem string) (int64, error) {
+	var amt int64
+	err := s.db.WithTx(ctx, func(ctx context.Context) error {
+		w, err := s.lock(ctx, workspaceID)
+		if err != nil {
+			return err
+		}
+		if done, err := s.ledgerDone(ctx, idem); err != nil || done {
+			return err
+		}
+		var g struct {
+			ID          uuid.UUID
+			RemainingMC int64
+		}
+		res := s.db.Conn(ctx).Raw(`SELECT id, remaining_mc FROM app.credit_grants WHERE wallet_id = ? AND ref_id = ? FOR UPDATE`, w.ID, grantRef).Scan(&g)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			amt = max(0, min(g.RemainingMC, w.BalanceMC-w.HeldMC))
+		}
+		if amt > 0 {
+			if err := s.db.Conn(ctx).Exec(`UPDATE app.credit_grants SET remaining_mc = remaining_mc - ? WHERE id = ?`, amt, g.ID).Error; err != nil {
+				return err
+			}
+			if err := s.db.Conn(ctx).Exec(`UPDATE app.credit_wallets SET balance_mc = balance_mc - ?, updated_at = now() WHERE id = ?`, amt, w.ID).Error; err != nil {
+				return err
+			}
+		}
+		var ref *uuid.UUID
+		if res.RowsAffected > 0 {
+			ref = &g.ID
+		}
+		return s.adminLedger(ctx, w.ID, "reversal", -amt, w.BalanceMC-amt, label, "grant", ref, idem, actor)
+	})
+	return amt, err
+}

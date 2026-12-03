@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, credits, post, setTokens, type Conversation } from './api'
 import { SessionProvider, planName, useSession } from './session'
@@ -9,11 +9,22 @@ import Plans from './pages/Plans'
 import Usage from './pages/Usage'
 import Settings from './pages/Settings'
 
+// The admin console is its own lazily loaded chunk: users never download it.
+const AdminApp = lazy(() => import('./admin/AdminApp'))
+
 export default function App() {
   return (
     <SessionProvider>
       <Routes>
         <Route path="/signin" element={<SignIn />} />
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<div className="auth caption">Loading console…</div>}>
+              <AdminApp />
+            </Suspense>
+          }
+        />
         <Route path="/*" element={<Protected />} />
       </Routes>
     </SessionProvider>

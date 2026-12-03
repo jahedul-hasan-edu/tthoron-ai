@@ -1,0 +1,789 @@
+package admin
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+// Read models for the console. Message and prompt content is never selected (SPEC §8):
+// conversations appear only as counts, models and credits. PII is masked unless revealed.
+
+func (s *Service) overview(c *gin.Context, _ *Actor) (any, error) {
+	ctx := c.Request.Context()
+	var k struct {
+		Users, NewUsers7d, ActiveUsers7d                      int64
+		Revenue30dPoisha, Fees30dPoisha, Payments30d          int64
+		Issued30dMC, Consumed30dMC                            int64
+		Gens24h, Failed24h, PendingApprovals, FailedApprovals int64
+	}
+	err := s.db.Conn(ctx).Raw(`SELECT
+		(SELECT count(*) FROM app.users WHERE status <> 'deleted') AS users,
+		(SELECT count(*) FROM app.users WHERE created_at > now() - interval '7 days') AS new_users7d,
+		(SELECT count(DISTINCT user_id) FROM app.generations WHERE started_at > now() - interval '7 days') AS active_users7d,
+		(SELECT COALESCE(SUM(amount_poisha),0) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS revenue30d_poisha,
+		(SELECT COALESCE(SUM(gateway_fee_poisha),0) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS fees30d_poisha,
+		(SELECT count(*) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS payments30d,
+		(SELECT COALESCE(SUM(amount_mc),0) FROM app.credit_ledger WHERE kind IN ('grant','adjust') AND amount_mc > 0 AND created_at > now() - interval '30 days') AS issued30d_mc,
+		(SELECT COALESCE(-SUM(amount_mc),0) FROM app.credit_ledger WHERE kind = 'debit' AND created_at > now() - interval '30 days') AS consumed30d_mc,
+		(SELECT count(*) FROM app.generations WHERE started_at > now() - interval '24 hours') AS gens24h,
+		(SELECT count(*) FROM app.generations WHERE status = 'failed' AND started_at > now() - interval '24 hours') AS failed24h,
+		(SELECT count(*) FROM app.admin_approvals WHERE status = 'pending') AS pending_approvals,
+		(SELECT count(*) FROM app.admin_approvals WHERE status = 'failed') AS failed_approvals`).Scan(&k).Error
+	if err != nil {
+		return nil, err
+	}
+	type planCount struct {
+		PlanID string `json:"plan_id"`
+		Count  int64  `json:"count"`
+	}
+	plans, err := list[planCount](ctx, s.db, `SELECT p.id AS plan_id,
+		CASE WHEN p.price_poisha = 0 THEN (SELECT count(*) FROM app.workspaces w WHERE w.kind = 'personal'
+			AND NOT EXISTS (SELECT 1 FROM app.subscriptions x WHERE x.workspace_id = w.id AND x.status IN ('active','past_due')))
+		ELSE (SELECT count(*) FROM app.subscriptions x WHERE x.plan_id = p.id AND x.status IN ('active','past_due')) END AS count
+		FROM app.plans p ORDER BY p.rank`)
+	if err != nil {
+		return nil, err
+	}
+	type day struct {
+		Day     string `json:"day"`
+		Gens    int64  `json:"generations"`
+		Credits int64  `json:"credits_mc"`
+	}
+	trend, err := list[day](ctx, s.db, `SELECT to_char(d, 'YYYY-MM-DD') AS day,
+		(SELECT count(*) FROM app.usage_events u WHERE u.occurred_at >= d AND u.occurred_at < d + interval '1 day') AS gens,
+		(SELECT COALESCE(SUM(credits_mc),0) FROM app.usage_events u WHERE u.occurred_at >= d AND u.occurred_at < d + interval '1 day') AS credits
+		FROM generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') d`)
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"users": k.Users, "new_users_7d": k.NewUsers7d, "active_users_7d": k.ActiveUsers7d,
+		"revenue_30d_poisha": k.Revenue30dPoisha, "fees_30d_poisha": k.Fees30dPoisha, "payments_30d": k.Payments30d,
+		"credits_issued_30d_mc": k.Issued30dMC, "credits_consumed_30d_mc": k.Consumed30dMC,
+		"generations_24h": k.Gens24h, "failed_24h": k.Failed24h,
+		"pending_approvals": k.PendingApprovals, "failed_approvals": k.FailedApprovals,
+		"plans": plans, "trend": trend,
+	}, nil
+}
+
+type genRow struct {
+	ID         uuid.UUID  `json:"id"`
+	UserID     uuid.UUID  `json:"user_id"`
+	Kind       string     `json:"kind"`
+	ModelID    string     `json:"model_id"`
+	Status     string     `json:"status"`
+	ErrorCode  *string    `json:"error_code"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+	TtftMs     *int64     `json:"ttft_ms"`
+	DurationMs *int64     `json:"duration_ms"`
+	InTokens   int64      `json:"in_tokens"`
+	OutTokens  int64      `json:"out_tokens"`
+	CreditsMC  int64      `json:"credits_mc"`
+}
+
+func (s *Service) generations(c *gin.Context, _ *Actor) (any, error) {
+	q := `SELECT g.id, g.user_id, g.kind, g.model_id, g.status, g.error_code, g.started_at, g.finished_at,
+		(extract(epoch FROM g.first_token_at - g.started_at) * 1000)::bigint AS ttft_ms,
+		(extract(epoch FROM g.finished_at - g.started_at) * 1000)::bigint AS duration_ms,
+		COALESCE(m.in_tokens,0) AS in_tokens, COALESCE(m.out_tokens,0) AS out_tokens, COALESCE(m.credits_mc,0) AS credits_mc
+		FROM app.generations g LEFT JOIN app.messages m ON m.id = g.message_id WHERE true`
+	var args []any
+	for _, f := range []struct{ q, col string }{{"status", "g.status"}, {"model_id", "g.model_id"}, {"user_id", "g.user_id::text"}} {
+		if v := c.Query(f.q); v != "" {
+			q += ` AND ` + f.col + ` = ?`
+			args = append(args, v)
+		}
+	}
+	if t, id, ok := decCursor(c.Query("cursor")); ok {
+		q += ` AND (g.started_at, g.id) < (?, ?)`
+		args = append(args, t, id)
+	}
+	lim := limitOf(c)
+	q += ` ORDER BY g.started_at DESC, g.id DESC LIMIT ?`
+	args = append(args, lim)
+	rows, err := list[genRow](c.Request.Context(), s.db, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	var next string
+	if len(rows) == lim {
+		next = encCursor(rows[len(rows)-1].StartedAt, rows[len(rows)-1].ID.String())
+	}
+	return gin.H{"items": rows, "next_cursor": next}, nil
+}
+
+func rangeDays(c *gin.Context) int {
+	switch c.DefaultQuery("range", "30d") {
+	case "7d":
+		return 7
+	case "90d":
+		return 90
+	}
+	return 30
+}
+
+type usageRow struct {
+	Key         string `json:"key"`
+	Generations int64  `json:"generations"`
+	InTokens    int64  `json:"in_tokens"`
+	OutTokens   int64  `json:"out_tokens"`
+	CreditsMC   int64  `json:"credits_mc"`
+	CostUsdu    int64  `json:"provider_cost_usd_micros"`
+	Failed      int64  `json:"failed"`
+	AvgTtft     *int64 `json:"avg_ttft_ms"`
+}
+
+func (s *Service) usageReport(c *gin.Context, _ *Actor) (any, error) {
+	days := rangeDays(c)
+	sel := `SELECT %s AS key, count(*) AS generations, SUM(in_tokens) AS in_tokens, SUM(out_tokens) AS out_tokens,
+		SUM(credits_mc) AS credits_mc, SUM(provider_cost_usd_micros) AS cost_usdu, count(*) FILTER (WHERE status <> 'complete') AS failed,
+		avg(ttft_ms)::bigint AS avg_ttft
+		FROM app.usage_events WHERE occurred_at > now() - make_interval(days => ?) GROUP BY 1 ORDER BY 1`
+	ctx := c.Request.Context()
+	byDay, err := list[usageRow](ctx, s.db, strings.Replace(sel, "%s", "to_char(date_trunc('day', occurred_at), 'YYYY-MM-DD')", 1), days)
+	if err != nil {
+		return nil, err
+	}
+	byModel, err := list[usageRow](ctx, s.db, strings.Replace(sel, "%s", "model_id", 1), days)
+	if err != nil {
+		return nil, err
+	}
+	byMode, err := list[usageRow](ctx, s.db, strings.Replace(sel, "%s", "mode", 1), days)
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"range_days": days, "by_day": byDay, "by_model": byModel, "by_mode": byMode}, nil
+}
+
+// ── Users ──
+
+type userRow struct {
+	ID             uuid.UUID  `json:"id"`
+	DisplayName    string     `json:"display_name"`
+	Email          string     `json:"email"`
+	Phone          string     `json:"phone"`
+	Status         string     `json:"status"`
+	RiskTier       string     `json:"risk_tier"`
+	CreatedAt      time.Time  `json:"created_at"`
+	SuspendedUntil *time.Time `json:"suspended_until"`
+	WorkspaceID    *uuid.UUID `json:"workspace_id"`
+	PlanID         string     `json:"plan_id"`
+	BalanceMC      int64      `json:"balance_mc"`
+}
+
+const userSelect = `SELECT u.id, u.display_name, COALESCE(u.email::text,'') AS email, COALESCE(u.phone_e164,'') AS phone, u.status, u.risk_tier,
+	u.created_at, u.suspended_until, w.id AS workspace_id,
+	COALESCE((SELECT plan_id FROM app.subscriptions x WHERE x.workspace_id = w.id AND x.status IN ('active','past_due') LIMIT 1), 'bronze') AS plan_id,
+	COALESCE(cw.balance_mc, 0) AS balance_mc
+	FROM app.users u LEFT JOIN app.workspaces w ON w.owner_id = u.id AND w.kind = 'personal'
+	LEFT JOIN app.credit_wallets cw ON cw.workspace_id = w.id`
+
+func maskContact(v string) string {
+	if strings.Contains(v, "@") {
+		return maskEmail(v)
+	}
+	return maskPhone(v)
+}
+
+func maskUsers(rows []userRow) {
+	for i := range rows {
+		rows[i].Email, rows[i].Phone = maskEmail(rows[i].Email), maskPhone(rows[i].Phone)
+	}
+}
+
+func page[T any](c *gin.Context, rows []T, lim int, key func(T) (time.Time, string)) string {
+	if len(rows) < lim || lim == 0 {
+		return ""
+	}
+	t, id := key(rows[len(rows)-1])
+	return encCursor(t, id)
+}
+
+// users: exact lookup by id, email or phone (no fuzzy PII search, SPEC §6), else recent signups.
+func (s *Service) users(c *gin.Context, _ *Actor) (any, error) {
+	ctx := c.Request.Context()
+	q := strings.TrimSpace(c.Query("q"))
+	var rows []userRow
+	var err error
+	var next string
+	switch {
+	case q == "":
+		sql := userSelect + ` WHERE true`
+		var args []any
+		if st := c.Query("status"); st != "" {
+			sql += ` AND u.status = ?`
+			args = append(args, st)
+		}
+		if t, id, ok := decCursor(c.Query("cursor")); ok {
+			sql += ` AND (u.created_at, u.id) < (?, ?)`
+			args = append(args, t, id)
+		}
+		lim := limitOf(c)
+		sql += ` ORDER BY u.created_at DESC, u.id DESC LIMIT ?`
+		args = append(args, lim)
+		rows, err = list[userRow](ctx, s.db, sql, args...)
+		next = page(c, rows, lim, func(r userRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })
+	default:
+		if id, perr := uuid.Parse(q); perr == nil {
+			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.id = ? OR w.id = ?`, id, id)
+		} else if strings.Contains(q, "@") {
+			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.email = ?`, strings.ToLower(q))
+		} else {
+			p := strings.NewReplacer(" ", "", "-", "").Replace(q)
+			if strings.HasPrefix(p, "01") {
+				p = "+88" + p
+			} else if strings.HasPrefix(p, "880") {
+				p = "+" + p
+			}
+			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.phone_e164 = ?`, p)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	maskUsers(rows)
+	return gin.H{"items": rows, "next_cursor": next}, nil
+}
+
+func (s *Service) userDetail(c *gin.Context, _ *Actor) (any, error) {
+	id, err := pathUUID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	ctx := c.Request.Context()
+	u, err := one[userRow](ctx, s.db, userSelect+` WHERE u.id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	rows := []userRow{u}
+	maskUsers(rows)
+	out := gin.H{"user": rows[0]}
+	type sess struct {
+		ID        uuid.UUID  `json:"id"`
+		DeviceID  uuid.UUID  `json:"device_id"`
+		UserAgent string     `json:"user_agent"`
+		IP        string     `json:"ip"`
+		CreatedAt time.Time  `json:"created_at"`
+		ExpiresAt time.Time  `json:"expires_at"`
+		RevokedAt *time.Time `json:"revoked_at"`
+	}
+	sessions, err := list[sess](ctx, s.db, `SELECT id, device_id, user_agent, COALESCE(host(ip),'') AS ip, created_at, expires_at, revoked_at
+		FROM app.sessions WHERE user_id = ? AND replaced_by IS NULL ORDER BY created_at DESC LIMIT 20`, id)
+	if err != nil {
+		return nil, err
+	}
+	out["sessions"] = sessions
+	var st struct {
+		Conversations, Generations30d, Credits30dMC, Failed30d int64
+	}
+	if err := s.db.Conn(ctx).Raw(`SELECT
+		(SELECT count(*) FROM app.conversations WHERE user_id = ? AND deleted_at IS NULL) AS conversations,
+		(SELECT count(*) FROM app.usage_events WHERE user_id = ? AND occurred_at > now() - interval '30 days') AS generations30d,
+		(SELECT COALESCE(SUM(credits_mc),0) FROM app.usage_events WHERE user_id = ? AND occurred_at > now() - interval '30 days') AS credits30d_mc,
+		(SELECT count(*) FROM app.generations WHERE user_id = ? AND status = 'failed' AND started_at > now() - interval '30 days') AS failed30d`,
+		id, id, id, id).Scan(&st).Error; err != nil {
+		return nil, err
+	}
+	out["stats"] = gin.H{"conversations": st.Conversations, "generations_30d": st.Generations30d,
+		"credits_30d_mc": st.Credits30dMC, "failed_30d": st.Failed30d}
+	if u.WorkspaceID != nil {
+		w, err := s.crd.Wallet(ctx, *u.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		out["wallet"] = w
+		type subRow struct {
+			ID                 uuid.UUID `json:"id"`
+			PlanID             string    `json:"plan_id"`
+			Status             string    `json:"status"`
+			CurrentPeriodStart time.Time `json:"current_period_start"`
+			CurrentPeriodEnd   time.Time `json:"current_period_end"`
+			CancelAtPeriodEnd  bool      `json:"cancel_at_period_end"`
+		}
+		subs, err := list[subRow](ctx, s.db, `SELECT id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end
+			FROM app.subscriptions WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 10`, *u.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		out["subscriptions"] = subs
+	}
+	return out, nil
+}
+
+// reveal returns unmasked contact details; every reveal is audited with its reason (SPEC §8).
+func (s *Service) reveal(c *gin.Context, a *Actor) (any, error) {
+	id, err := pathUUID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	req, err := bind[reasoned](c)
+	if err != nil {
+		return nil, err
+	}
+	if err := reasonOK(req.Reason); err != nil {
+		return nil, err
+	}
+	ctx := c.Request.Context()
+	u, err := one[userRow](ctx, s.db, userSelect+` WHERE u.id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.audit(ctx, a, "users.pii_reveal", "user", id.String(), map[string]any{"reason": req.Reason}); err != nil {
+		return nil, err
+	}
+	return gin.H{"email": u.Email, "phone": u.Phone}, nil
+}
+
+// ── Wallets ──
+
+type ledgerRow struct {
+	ID             uuid.UUID `json:"id"`
+	Kind           string    `json:"kind"`
+	AmountMC       int64     `json:"amount_mc"`
+	BalanceAfterMC int64     `json:"balance_after_mc"`
+	Label          string    `json:"label"`
+	RefType        string    `json:"ref_type"`
+	ActorEmail     *string   `json:"actor_email"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+func (s *Service) ledger(c *gin.Context, _ *Actor) (any, error) {
+	ws, err := pathUUID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	q := `SELECT l.id, l.kind, l.amount_mc, l.balance_after_mc, l.label, l.ref_type, au.email::text AS actor_email, l.created_at
+		FROM app.credit_ledger l JOIN app.credit_wallets w ON w.id = l.wallet_id LEFT JOIN app.admin_users au ON au.id = l.actor_id
+		WHERE w.workspace_id = ?`
+	args := []any{ws}
+	if t, id, ok := decCursor(c.Query("cursor")); ok {
+		q += ` AND (l.created_at, l.id) < (?, ?)`
+		args = append(args, t, id)
+	}
+	lim := limitOf(c)
+	q += ` ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
+	args = append(args, lim)
+	rows, err := list[ledgerRow](c.Request.Context(), s.db, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r ledgerRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+}
+
+func (s *Service) grants(c *gin.Context, _ *Actor) (any, error) {
+	ws, err := pathUUID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	type g struct {
+		ID          uuid.UUID `json:"id"`
+		Source      string    `json:"source"`
+		AmountMC    int64     `json:"amount_mc"`
+		RemainingMC int64     `json:"remaining_mc"`
+		ExpiresAt   time.Time `json:"expires_at"`
+		RefID       string    `json:"ref_id"`
+		CreatedAt   time.Time `json:"created_at"`
+	}
+	rows, err := list[g](c.Request.Context(), s.db, `SELECT g.id, g.source, g.amount_mc, g.remaining_mc, g.expires_at, g.ref_id, g.created_at
+		FROM app.credit_grants g JOIN app.credit_wallets w ON w.id = g.wallet_id WHERE w.workspace_id = ?
+		ORDER BY (g.remaining_mc > 0 AND g.expires_at > now()) DESC, g.created_at DESC LIMIT 100`, ws)
+	return gin.H{"items": rows}, err
+}
+
+// ── Payments & subscriptions ──
+
+type intentRow struct {
+	ID               uuid.UUID `json:"id"`
+	UserID           uuid.UUID `json:"user_id"`
+	UserContact      string    `json:"user_contact"`
+	WorkspaceID      uuid.UUID `json:"workspace_id"`
+	Purpose          string    `json:"purpose"`
+	RefID            string    `json:"ref_id"`
+	AmountPoisha     int64     `json:"amount_poisha"`
+	CreditsMC        int64     `json:"credits_mc"`
+	Gateway          string    `json:"gateway"`
+	GatewayRef       *string   `json:"gateway_ref"`
+	GatewayFeePoisha int64     `json:"gateway_fee_poisha"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+const intentSelect = `SELECT p.id, p.user_id, COALESCE(u.email::text, u.phone_e164, '') AS user_contact, p.workspace_id, p.purpose, p.ref_id,
+	p.amount_poisha, p.credits_mc, p.gateway, p.gateway_ref, p.gateway_fee_poisha, p.status, p.created_at, p.updated_at
+	FROM app.payment_intents p JOIN app.users u ON u.id = p.user_id`
+
+func (s *Service) payments(c *gin.Context, _ *Actor) (any, error) {
+	q := intentSelect + ` WHERE true`
+	var args []any
+	for _, f := range []struct{ q, col string }{{"status", "p.status"}, {"purpose", "p.purpose"}, {"user_id", "p.user_id::text"}, {"workspace_id", "p.workspace_id::text"}} {
+		if v := c.Query(f.q); v != "" {
+			q += ` AND ` + f.col + ` = ?`
+			args = append(args, v)
+		}
+	}
+	if t, id, ok := decCursor(c.Query("cursor")); ok {
+		q += ` AND (p.created_at, p.id) < (?, ?)`
+		args = append(args, t, id)
+	}
+	lim := limitOf(c)
+	q += ` ORDER BY p.created_at DESC, p.id DESC LIMIT ?`
+	args = append(args, lim)
+	rows, err := list[intentRow](c.Request.Context(), s.db, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].UserContact = maskContact(rows[i].UserContact)
+	}
+	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r intentRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+}
+
+func (s *Service) paymentDetail(c *gin.Context, _ *Actor) (any, error) {
+	id, err := pathUUID(c, "id")
+	if err != nil {
+		return nil, err
+	}
+	ctx := c.Request.Context()
+	in, err := one[intentRow](ctx, s.db, intentSelect+` WHERE p.id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	in.UserContact = maskContact(in.UserContact)
+	type ev struct {
+		ID             uuid.UUID       `json:"id"`
+		Kind           string          `json:"kind"`
+		GatewayEventID string          `json:"gateway_event_id"`
+		Verified       bool            `json:"verified"`
+		Payload        json.RawMessage `json:"payload"`
+		ReceivedAt     time.Time       `json:"received_at"`
+	}
+	evs, err := list[ev](ctx, s.db, `SELECT id, kind, gateway_event_id, verified, payload, received_at FROM app.payment_events WHERE intent_id = ? ORDER BY received_at`, id)
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"intent": in, "events": evs, "refund_needs_approval": in.AmountPoisha > s.cfg.Admin.DualRefundPsh}, nil
+}
+
+type subListRow struct {
+	ID                 uuid.UUID `json:"id"`
+	WorkspaceID        uuid.UUID `json:"workspace_id"`
+	UserID             uuid.UUID `json:"user_id"`
+	UserContact        string    `json:"user_contact"`
+	PlanID             string    `json:"plan_id"`
+	Status             string    `json:"status"`
+	CurrentPeriodStart time.Time `json:"current_period_start"`
+	CurrentPeriodEnd   time.Time `json:"current_period_end"`
+	CancelAtPeriodEnd  bool      `json:"cancel_at_period_end"`
+	Gateway            string    `json:"gateway"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+
+func (s *Service) subscriptions(c *gin.Context, _ *Actor) (any, error) {
+	q := `SELECT x.id, x.workspace_id, w.owner_id AS user_id, COALESCE(u.email::text, u.phone_e164, '') AS user_contact, x.plan_id, x.status,
+		x.current_period_start, x.current_period_end, x.cancel_at_period_end, x.gateway, x.created_at
+		FROM app.subscriptions x JOIN app.workspaces w ON w.id = x.workspace_id JOIN app.users u ON u.id = w.owner_id WHERE true`
+	var args []any
+	for _, f := range []struct{ q, col string }{{"status", "x.status"}, {"plan_id", "x.plan_id"}} {
+		if v := c.Query(f.q); v != "" {
+			q += ` AND ` + f.col + ` = ?`
+			args = append(args, v)
+		}
+	}
+	if t, id, ok := decCursor(c.Query("cursor")); ok {
+		q += ` AND (x.created_at, x.id) < (?, ?)`
+		args = append(args, t, id)
+	}
+	lim := limitOf(c)
+	q += ` ORDER BY x.created_at DESC, x.id DESC LIMIT ?`
+	args = append(args, lim)
+	rows, err := list[subListRow](c.Request.Context(), s.db, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].UserContact = maskContact(rows[i].UserContact)
+	}
+	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r subListRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+}
+
+// ── Catalog ──
+
+type modelRow struct {
+	ID               string          `json:"id"`
+	ProviderID       string          `json:"provider_id"`
+	ProviderStatus   string          `json:"provider_status"`
+	ProviderModelID  string          `json:"provider_model_id"`
+	DisplayName      string          `json:"display_name"`
+	Description      string          `json:"description"`
+	Tier             string          `json:"tier"`
+	ContextWindow    int             `json:"context_window"`
+	MaxOutput        int             `json:"max_output"`
+	Status           string          `json:"status"`
+	Sort             int             `json:"sort"`
+	FallbackModelIDs json.RawMessage `json:"fallback_model_ids"`
+	PriceID          *uuid.UUID      `json:"price_id"`
+	InMCPer1k        *int64          `json:"in_mc_per_1k" gorm:"column:in_mc_per_1k"`
+	OutMCPer1k       *int64          `json:"out_mc_per_1k" gorm:"column:out_mc_per_1k"`
+	ImageMC          *int64          `json:"image_mc"`
+	PriceFrom        *time.Time      `json:"price_effective_from"`
+	PendingPrice     bool            `json:"pending_price"`
+}
+
+func (s *Service) models(c *gin.Context, _ *Actor) (any, error) {
+	rows, err := list[modelRow](c.Request.Context(), s.db, `SELECT m.id, m.provider_id, pr.status AS provider_status, m.provider_model_id, m.display_name,
+		m.description, m.tier, m.context_window, m.max_output, m.status, m.sort, to_jsonb(m.fallback_model_ids) AS fallback_model_ids,
+		p.id AS price_id, p.in_mc_per_1k, p.out_mc_per_1k, p.image_mc, p.effective_from AS price_from,
+		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'pricing.publish' AND a.payload->>'model_id' = m.id) AS pending_price
+		FROM app.models m JOIN app.providers pr ON pr.id = m.provider_id
+		LEFT JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now() ORDER BY effective_from DESC LIMIT 1) p ON true
+		ORDER BY m.sort, m.id`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) prices(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		ID              uuid.UUID `json:"id"`
+		EffectiveFrom   time.Time `json:"effective_from"`
+		InMCPer1k       int64     `json:"in_mc_per_1k" gorm:"column:in_mc_per_1k"`
+		CachedInMCPer1k int64     `json:"cached_in_mc_per_1k" gorm:"column:cached_in_mc_per_1k"`
+		OutMCPer1k      int64     `json:"out_mc_per_1k" gorm:"column:out_mc_per_1k"`
+		ImageMC         int64     `json:"image_mc"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT id, effective_from, in_mc_per_1k, cached_in_mc_per_1k, out_mc_per_1k, image_mc
+		FROM app.model_prices WHERE model_id = ? ORDER BY effective_from DESC`, c.Param("id"))
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) providers(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		ID     string `json:"id"`
+		Name   string `json:"name"`
+		Status string `json:"status"`
+		Models int    `json:"models"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.status, (SELECT count(*) FROM app.models m WHERE m.provider_id = p.id) AS models
+		FROM app.providers p ORDER BY p.id`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) plans(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		ID               string          `json:"id"`
+		Name             string          `json:"name"`
+		Rank             int             `json:"rank"`
+		PricePoisha      int64           `json:"price_poisha"`
+		Period           string          `json:"period"`
+		MonthlyCreditsMC int64           `json:"monthly_credits_mc"`
+		Entitlements     json.RawMessage `json:"entitlements"`
+		Active           bool            `json:"active"`
+		Version          int             `json:"version"`
+		Subscribers      int64           `json:"subscribers"`
+		PendingEdit      bool            `json:"pending_edit"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.rank, p.price_poisha, p.period, p.monthly_credits_mc, p.entitlements, p.active, p.version,
+		(SELECT count(*) FROM app.subscriptions x WHERE x.plan_id = p.id AND x.status IN ('active','past_due')) AS subscribers,
+		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'plans.update' AND a.payload->>'plan_id' = p.id) AS pending_edit
+		FROM app.plans p ORDER BY p.rank`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) products(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		ID           string `json:"id"`
+		Kind         string `json:"kind"`
+		PricePoisha  int64  `json:"price_poisha"`
+		CreditsMC    int64  `json:"credits_mc"`
+		ValidityDays int    `json:"validity_days"`
+		Active       bool   `json:"active"`
+		Sold30d      int64  `json:"sold_30d"`
+		PendingEdit  bool   `json:"pending_edit"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.kind, p.price_poisha, p.credits_mc, p.validity_days, p.active,
+		(SELECT count(*) FROM app.payment_intents i WHERE i.purpose = 'topup' AND i.ref_id = p.id AND i.status = 'succeeded' AND i.updated_at > now() - interval '30 days') AS sold30d,
+		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'products.upsert' AND a.payload->>'product_id' = p.id) AS pending_edit
+		FROM app.products p ORDER BY p.price_poisha`)
+	return gin.H{"items": rows}, err
+}
+
+// ── Finance ──
+
+func (s *Service) fx(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		Day              string  `json:"day"`
+		UsdBdt           float64 `json:"usd_bdt"`
+		EffectiveUsdBdt  float64 `json:"effective_usd_bdt"`
+		OpenrouterFeePct float64 `json:"openrouter_fee_pct"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT to_char(day, 'YYYY-MM-DD') AS day, usd_bdt::float8 AS usd_bdt,
+		effective_usd_bdt::float8 AS effective_usd_bdt, openrouter_fee_pct::float8 AS openrouter_fee_pct
+		FROM app.fx_rates ORDER BY day DESC LIMIT 90`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) infra(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		Month              string `json:"month"`
+		StorageVMBdtPoisha int64  `json:"storage_vm_bdt_poisha"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT to_char(month, 'YYYY-MM') AS month, storage_vm_bdt_poisha FROM app.infra_costs ORDER BY month DESC LIMIT 24`)
+	return gin.H{"items": rows}, err
+}
+
+type marginIn struct {
+	ModelID     string `json:"model_id"`
+	Provider    string `json:"provider"`
+	Generations int64  `json:"generations"`
+	CreditsMC   int64  `json:"credits_mc"`
+	CostUsdu    int64  `json:"provider_cost_usd_micros"`
+}
+
+type marginOut struct {
+	marginIn
+	RevenuePoisha int64   `json:"credit_value_poisha"`
+	CostPoisha    int64   `json:"provider_cost_poisha"`
+	MarginPoisha  int64   `json:"margin_poisha"`
+	MarginPct     float64 `json:"margin_pct"`
+}
+
+// margin compares what credits earn with what generations cost (00 §6.2 components):
+// credit value at the custom top-up rate (৳1 = 10 credits, so 1 mc = 0.01 poisha), provider cost converted
+// with the latest effective USD→BDT rate plus the OpenRouter fee, then gateway fees and infra for the period.
+func (s *Service) margin(c *gin.Context, _ *Actor) (any, error) {
+	days := rangeDays(c)
+	ctx := c.Request.Context()
+	type fxRow struct {
+		Day              string
+		EffectiveUsdBdt  float64
+		OpenrouterFeePct float64
+	}
+	fxr, err := list[fxRow](ctx, s.db, `SELECT to_char(day,'YYYY-MM-DD') AS day, effective_usd_bdt::float8 AS effective_usd_bdt,
+		openrouter_fee_pct::float8 AS openrouter_fee_pct FROM app.fx_rates ORDER BY day DESC LIMIT 1`)
+	if err != nil {
+		return nil, err
+	}
+	rate, fee, fxDay := 0.0, 0.0, ""
+	if len(fxr) > 0 {
+		rate, fee, fxDay = fxr[0].EffectiveUsdBdt, fxr[0].OpenrouterFeePct, fxr[0].Day
+	}
+	rows, err := list[marginIn](ctx, s.db, `SELECT model_id, max(provider) AS provider, count(*) AS generations, SUM(credits_mc) AS credits_mc,
+		SUM(provider_cost_usd_micros) AS cost_usdu FROM app.usage_events WHERE occurred_at > now() - make_interval(days => ?)
+		GROUP BY model_id ORDER BY SUM(credits_mc) DESC`, days)
+	if err != nil {
+		return nil, err
+	}
+	res := []marginOut{}
+	var totRev, totCost int64
+	for _, r := range rows {
+		rev := r.CreditsMC / 100
+		mult := 1.0
+		if r.Provider == "openrouter" {
+			mult += fee / 100
+		}
+		cost := int64(float64(r.CostUsdu) / 1e6 * rate * mult * 100)
+		o := marginOut{marginIn: r, RevenuePoisha: rev, CostPoisha: cost, MarginPoisha: rev - cost}
+		if rev > 0 {
+			o.MarginPct = float64(rev-cost) / float64(rev) * 100
+		}
+		totRev += rev
+		totCost += cost
+		res = append(res, o)
+	}
+	var pay struct{ Gross, Fees int64 }
+	if err := s.db.Conn(ctx).Raw(`SELECT COALESCE(SUM(amount_poisha),0) AS gross, COALESCE(SUM(gateway_fee_poisha),0) AS fees FROM app.payment_intents
+		WHERE status = 'succeeded' AND updated_at > now() - make_interval(days => ?)`, days).Scan(&pay).Error; err != nil {
+		return nil, err
+	}
+	var infra int64
+	if err := s.db.Conn(ctx).Raw(`SELECT COALESCE(SUM(storage_vm_bdt_poisha),0) FROM app.infra_costs
+		WHERE month >= date_trunc('month', now() - make_interval(days => ?))`, days).Row().Scan(&infra); err != nil {
+		return nil, err
+	}
+	return gin.H{"range_days": days, "fx_day": fxDay, "effective_usd_bdt": rate, "openrouter_fee_pct": fee, "by_model": res,
+		"totals": gin.H{"credit_value_poisha": totRev, "provider_cost_poisha": totCost, "gross_payments_poisha": pay.Gross,
+			"gateway_fees_poisha": pay.Fees, "infra_poisha": infra,
+			"net_poisha": pay.Gross - pay.Fees - totCost - infra}}, nil
+}
+
+// ── Flags, settings, admins ──
+
+func (s *Service) flags(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		Key       string          `json:"key"`
+		Rules     json.RawMessage `json:"rules"`
+		UpdatedAt time.Time       `json:"updated_at"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT key, rules, updated_at FROM app.feature_flags ORDER BY key`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) settings(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		Key       string          `json:"key"`
+		Value     json.RawMessage `json:"value"`
+		UpdatedAt time.Time       `json:"updated_at"`
+		UpdatedBy *string         `json:"updated_by"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT s.key, s.value, s.updated_at, au.email::text AS updated_by
+		FROM app.app_settings s LEFT JOIN app.admin_users au ON au.id = s.updated_by ORDER BY s.key`)
+	return gin.H{"items": rows}, err
+}
+
+func (s *Service) admins(c *gin.Context, _ *Actor) (any, error) {
+	type row struct {
+		ID           uuid.UUID       `json:"id"`
+		Email        string          `json:"email"`
+		DisplayName  string          `json:"display_name"`
+		Roles        json.RawMessage `json:"roles"`
+		Status       string          `json:"status"`
+		TotpEnrolled bool            `json:"totp_enrolled"`
+		LastLoginAt  *time.Time      `json:"last_login_at"`
+		CreatedAt    time.Time       `json:"created_at"`
+		Sessions     int64           `json:"active_sessions"`
+	}
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT a.id, a.email::text AS email, a.display_name, to_jsonb(a.roles) AS roles, a.status,
+		a.totp_enc IS NOT NULL AS totp_enrolled, a.last_login_at, a.created_at,
+		(SELECT count(*) FROM app.admin_sessions x WHERE x.admin_user_id = a.id AND x.revoked_at IS NULL AND x.expires_at > now()
+			AND x.last_seen_at > now() - interval '30 minutes') AS sessions
+		FROM app.admin_users a ORDER BY a.created_at`)
+	return gin.H{"items": rows, "roles": Roles}, err
+}
+
+// PublicConfig serves /v1/config from app_settings and feature_flags (remote config for clients).
+func (s *Service) PublicConfig(ctx context.Context) (map[string]any, error) {
+	type kv struct {
+		Key   string
+		Value json.RawMessage
+	}
+	settings, err := list[kv](ctx, s.db, `SELECT key, value FROM app.app_settings WHERE key IN ('maintenance','min_app_version')`)
+	if err != nil {
+		return nil, err
+	}
+	flags, err := list[kv](ctx, s.db, `SELECT key, rules AS value FROM app.feature_flags WHERE key LIKE 'feature.%'`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"min_app_version": "0.1.0", "maintenance": map[string]any{"enabled": false, "message": ""}}
+	for _, r := range settings {
+		var v any
+		if json.Unmarshal(r.Value, &v) == nil {
+			out[r.Key] = v
+		}
+	}
+	features := map[string]bool{}
+	for _, f := range flags {
+		var rules struct {
+			Enabled bool `json:"enabled"`
+		}
+		_ = json.Unmarshal(f.Value, &rules)
+		features[strings.TrimPrefix(f.Key, "feature.")] = rules.Enabled
+	}
+	out["features"] = features
+	return out, nil
+}

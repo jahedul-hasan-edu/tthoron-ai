@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -43,6 +44,16 @@ type Config struct {
 		Priv ed25519.PrivateKey
 	}
 	OTPPepper []byte
+
+	Admin struct {
+		Addr          string             // separate listener (admin SPEC §6)
+		Priv          ed25519.PrivateKey // separate key ring from user tokens
+		TOTPKey       []byte             // AES-256 key for TOTP secrets at rest
+		AllowedCIDRs  []netip.Prefix     // empty = allow all (local only)
+		DualCreditsMC int64
+		DualDailyMC   int64
+		DualRefundPsh int64
+	}
 
 	Providers struct {
 		OpenRouterKey  string
@@ -84,6 +95,32 @@ func Load() (Config, error) {
 	}
 	c.OTPPepper = []byte(os.Getenv("OTP_PEPPER"))
 
+	c.Admin.Addr = get("ADMIN_ADDR", ":9090")
+	if seed := os.Getenv("ADMIN_JWT_ED25519_SEED"); seed != "" {
+		b, err := base64.StdEncoding.DecodeString(seed)
+		if err != nil || len(b) != ed25519.SeedSize {
+			return c, errors.New("ADMIN_JWT_ED25519_SEED must be base64 of 32 bytes")
+		}
+		c.Admin.Priv = ed25519.NewKeyFromSeed(b)
+	}
+	if k := os.Getenv("ADMIN_TOTP_KEY"); k != "" {
+		b, err := base64.StdEncoding.DecodeString(k)
+		if err != nil || len(b) != 32 {
+			return c, errors.New("ADMIN_TOTP_KEY must be base64 of 32 bytes")
+		}
+		c.Admin.TOTPKey = b
+	}
+	for _, s := range split(os.Getenv("ADMIN_ALLOWED_CIDRS")) {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return c, fmt.Errorf("ADMIN_ALLOWED_CIDRS: %w", err)
+		}
+		c.Admin.AllowedCIDRs = append(c.Admin.AllowedCIDRs, p)
+	}
+	c.Admin.DualCreditsMC = int64(getInt("ADMIN_DUAL_CREDITS_MC", 1_000_000))
+	c.Admin.DualDailyMC = int64(getInt("ADMIN_DUAL_DAILY_CREDITS_MC", 5_000_000))
+	c.Admin.DualRefundPsh = int64(getInt("ADMIN_DUAL_REFUND_POISHA", 100_000))
+
 	c.Providers.OpenRouterKey = os.Getenv("OPENROUTER_API_KEY")
 	c.Providers.OpenRouterBase = get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 	c.Providers.HFToken = os.Getenv("HF_TOKEN")
@@ -104,6 +141,12 @@ func (c Config) validate() error {
 	}
 	if len(c.OTPPepper) < 16 {
 		errs = append(errs, "OTP_PEPPER must be ≥16 bytes")
+	}
+	if c.Admin.Priv == nil || c.Admin.TOTPKey == nil {
+		errs = append(errs, "ADMIN_JWT_ED25519_SEED and ADMIN_TOTP_KEY are required (run: go run ./cmd/keygen)")
+	}
+	if !c.IsLocal() && len(c.Admin.AllowedCIDRs) == 0 {
+		errs = append(errs, "ADMIN_ALLOWED_CIDRS is required outside local/dev")
 	}
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
