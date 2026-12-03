@@ -191,7 +191,7 @@ type Config struct {
                            Issuer string `default:"https://api.<domain>"`; Audience string `default:"tthoron-app"`; AccessTTL time.Duration `default:"15m"` }
     OTP            struct{ PepperRef string `secret:"true"`; TTL time.Duration `default:"5m"`; MaxAttempts int `default:"5"`; AllowedCC []string `default:"+880"` }
     OpenRouter     OpenRouterCfg // OPENROUTER_BASE_URL, OPENROUTER_API_KEYS_SECRET_REF, OPENROUTER_DAILY_BUDGET_USD (500), OPENROUTER_MIN_BALANCE_USD (200), OPENROUTER_APP_TITLE / OPENROUTER_HTTP_REFERER (optional) — paid tiers
-    HuggingFace    HFCfg         // HF_BASE_URL (https://router.huggingface.co/v1), HF_TOKEN_SECRET_REF, HF_MONTHLY_BUDGET_USD (300), HF_ENDPOINT_URLS (optional) — Free tier, embeddings, safety classifier
+    HuggingFace    HFCfg         // HF_BASE_URL (https://router.huggingface.co/v1), HF_TOKEN_SECRET_REF, HF_MONTHLY_BUDGET_USD (300), HF_ENDPOINT_URLS (optional) — Bronze tier, embeddings, safety classifier
     Integrity      struct{ ProjectNumber int64 `env:"PLAY_INTEGRITY_PROJECT"`; PackageName string `default:"ai.tthoron.app"`; SACredsRef string `secret:"true"` }
     GoogleOAuth    struct{ ClientIDs []string `env:"GOOGLE_OAUTH_CLIENT_IDS" validate:"min=1"` }
     Pay            struct{ BkashRef, SSLCZRef, NagadRef string `secret:"true"`; Mode string `default:"sandbox" validate:"oneof=sandbox live"`

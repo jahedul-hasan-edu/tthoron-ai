@@ -8,7 +8,7 @@
 - The `conversations` and `messages` tables, branching (`parent_id` + `head_message_id`), trash and undo, and title search.
 - The HTTP routes for sending, regenerating, comparing (Weave), keeping a lane, feedback, and branch switching.
 - Implementations of `generation/domain.ContextBuilder`, `TurnWriter`, and `Finalizer`.
-- Jobs: `conversation.title`, `conversation.summarize`, `conversation.purge` (trash plus Free 90-day retention).
+- Jobs: `conversation.title`, `conversation.summarize`, `conversation.purge` (trash plus Bronze 90-day retention).
 
 **Does NOT own:**
 - Running generations (`generation.Manager`), holds, provider calls, or moderation.
@@ -327,7 +327,7 @@ The Lite model for titles and summaries comes from config `CHAT_UTILITY_MODEL_ID
 - [ ] The summary trigger enqueues once per 5 minutes per conversation (unique job).
 - [ ] FinalizeTx is idempotent (double call yields one update). The title job is enqueued only once, only on a `complete` first reply.
 - [ ] Compare: `WeaveMax` gate, extra slots acquired and released on failure, Keep moves the head, lanes are siblings.
-- [ ] Restore within 7 days works. After that it returns 404. Purge deletes the trash and Free conversations older than 90 days, never paid ones.
+- [ ] Restore within 7 days works. After that it returns 404. Purge deletes the trash and Bronze conversations older than 90 days, never paid ones.
 - [ ] A client disconnect during SSE doesn't cancel the generation, and the message is finalized (integration with the fake provider).
 - [ ] Hot path: send pre-provider p95 ≤ 15 ms (tx#1 + context) under the k6 `gen` scenario.
 

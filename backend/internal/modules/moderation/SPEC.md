@@ -96,7 +96,7 @@ type Alerter          interface{ Page(ctx context.Context, severity, summary str
 
 ### 5.1 `ModeFor(subj)`
 Return `Sequential` if any of these is true:
-- `subj.Plan == "free"`
+- `subj.Plan == "bronze"`
 - `subj.RiskTier == "limited"`
 - `subj.StrikeCount > 0`
 
@@ -112,7 +112,7 @@ Otherwise return `Speculative`. Generation runs the speculative path in parallel
    - `InputKind=image_prompt` uses the stricter table: `sexual ≥ 0.5` blocks, and any `sexual_minors` blocks.
 4. **Timeout or provider error:**
    - If the local filter found nothing suspect, return the **local verdict** and enqueue `moderation.postcheck`.
-   - If there are suspect categories, return `block` for Free or `limited` users and `warn` for others.
+   - If there are suspect categories, return `block` for Bronze or `limited` users and `warn` for others.
 5. Persist `moderation_events` for every non-`allow` verdict. Do it asynchronously (a buffered channel batch writer, lossy only for `warn`); `block` events are written synchronously by `RecordBlock`.
 
 ### 5.3 `OutputMonitor(subj, modelID)`

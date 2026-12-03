@@ -74,7 +74,7 @@ type ToolMeta struct{ ID ToolID; I18nKey, Icon string; MinPlan string; Priced bo
 - `instructions` 1–**8,000** chars.
 - `starters` ≤ 4, each ≤ 120.
 - Tools: a unique subset of the catalogue, each allowed by plan (`MinPlan`).
-- `model_id` exists, supports the `agent` mode, and its `tier ∈ ent.Tiers`. Free plans are limited to Lite.
+- `model_id` exists, supports the `agent` mode, and its `tier ∈ ent.Tiers`. Bronze tier are limited to Lite.
 - Knowledge files: ≤ 20 files, all `ready`, `purpose = knowledge`, in the same workspace.
 - **Plan cap:** the count of non-archived agents in the workspace must be `< ent.AgentCap`, else `plan.limit_exceeded{limit:"agents"}`.
 
@@ -176,12 +176,12 @@ Also consumed: `entitlement.For`, `catalog.Model`, `file.GetReadyMany`, `moderat
 
 | Tool | Args (JSON Schema summary) | Behavior | Units | Min plan |
 |------|----------------------------|----------|-------|----------|
-| `knowledge_search` | `{query: string ≤500, k?: 1..8}` | `RetrieveScoped(version owner's workspace, {FileIDs: version.KnowledgeFileIDs})`. Passages returned as `<source n file pages>` blocks. Also emits citations (Units 0). | 0 | Free |
-| `web_search` | `{query: string ≤300, n?: 1..8, lang?: "en"\|"bn"}` | `SearchProvider` (Brave or Tavily, config) via the egress proxy, 8 s timeout. Returns title, url, snippet. | 1 | Starter |
-| `url_fetch` | `{url: string ≤2048}` | `Fetcher` (SSRF guard below). HTML→text via `x/net/html` (scripts and styles dropped, headings kept), ≤ 6k tokens. | 1 | Starter |
-| `image_generate` | `{prompt: string ≤2000, aspect?: "1:1"\|"4:5"\|"16:9"\|"9:16"}` | `ImageGenerator.Generate` starts an async image job in the same conversation and returns `"queued: generation_id=…"`. The image follows its own hold and moderation path. | 0 | Starter |
-| `calculator` | `{expression: string ≤256}` | `expr-lang/expr` compiled with a math-only env: no function calls except an allowlist (`sqrt`, `pow`, `abs`, `round`, `min`, `max`, `log`, `sin`, `cos`), ≤ 1,000 ops, 50 ms timeout. | 0 | Free |
-| `datetime` | `{tz?: IANA string}` | Current time in `tz` (default Asia/Dhaka) + UTC. `tz` validated against `time.LoadLocation`. | 0 | Free |
+| `knowledge_search` | `{query: string ≤500, k?: 1..8}` | `RetrieveScoped(version owner's workspace, {FileIDs: version.KnowledgeFileIDs})`. Passages returned as `<source n file pages>` blocks. Also emits citations (Units 0). | 0 | Bronze |
+| `web_search` | `{query: string ≤300, n?: 1..8, lang?: "en"\|"bn"}` | `SearchProvider` (Brave or Tavily, config) via the egress proxy, 8 s timeout. Returns title, url, snippet. | 1 | Silver |
+| `url_fetch` | `{url: string ≤2048}` | `Fetcher` (SSRF guard below). HTML→text via `x/net/html` (scripts and styles dropped, headings kept), ≤ 6k tokens. | 1 | Silver |
+| `image_generate` | `{prompt: string ≤2000, aspect?: "1:1"\|"4:5"\|"16:9"\|"9:16"}` | `ImageGenerator.Generate` starts an async image job in the same conversation and returns `"queued: generation_id=…"`. The image follows its own hold and moderation path. | 0 | Silver |
+| `calculator` | `{expression: string ≤256}` | `expr-lang/expr` compiled with a math-only env: no function calls except an allowlist (`sqrt`, `pow`, `abs`, `round`, `min`, `max`, `log`, `sin`, `cos`), ≤ 1,000 ops, 50 ms timeout. | 0 | Bronze |
+| `datetime` | `{tz?: IANA string}` | Current time in `tz` (default Asia/Dhaka) + UTC. `tz` validated against `time.LoadLocation`. | 0 | Bronze |
 
 **SSRF guard** (`infra/ssrf`, 01 §9.2 API7):
 1. **Parse the URL:**
@@ -300,7 +300,7 @@ CREATE TABLE app.agent_reviews (id uuid PRIMARY KEY, agent_version_id uuid NOT N
 
 ## 13. Tests and acceptance checklist
 
-- [ ] Validation table tests: 8,001-char instructions rejected. A Free plan with a Standard model → `plan.model_not_allowed`. The 2nd agent on Free → `plan.limit_exceeded`.
+- [ ] Validation table tests: 8,001-char instructions rejected. A Bronze tier with a Standard model → `plan.model_not_allowed`. The 2nd agent on Bronze → `plan.limit_exceeded`.
 - [ ] A stale `If-Match` → `409`. Concurrent PATCHes → exactly one wins.
 - [ ] Publish creates version N+1 atomically. Versions are immutable (the DB role has no UPDATE grant on `agent_versions`). Threads pinned to vN are unaffected by vN+1.
 - [ ] Preview does not change `current_version_id`. The prune job removes only unreferenced previews.

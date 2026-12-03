@@ -141,6 +141,6 @@ sealed interface UsageEffect { data class Navigate(val route: Any) : UsageEffect
 - [ ] VM: a range change keeps the previous data until the new data emits. A stale summary sets `stale = true` and formats `generatedAt`.
 - [ ] VM: an empty summary sets `empty = true`. An error with no cache shows the error state. An error with cache keeps the charts and sets stale.
 - [ ] Thread tap routes by mode.
-- [ ] You hub: renders with the wallet low flag (accent meter) and with no subscription (Free).
-- [ ] Screenshots: You hub (Free, Pro, low credits), Usage (7d, 30d, 90d, empty, stale, table mode), in light/dark × en/bn × font 1.0/2.0.
+- [ ] You hub: renders with the wallet low flag (accent meter) and with no subscription (Bronze).
+- [ ] Screenshots: You hub (Bronze, Gold, low credits), Usage (7d, 30d, 90d, empty, stale, table mode), in light/dark × en/bn × font 1.0/2.0.
 - [ ] TalkBack: each bar and slice is focusable with its full value. The table toggle is announced.

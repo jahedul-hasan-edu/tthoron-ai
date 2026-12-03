@@ -117,7 +117,7 @@ sealed interface AgentDetailIntent { data object StartChat : AgentDetailIntent; 
 |------|---------|--------------------------------|
 | ① Identity | Name, one-line purpose, glyph and tint (`AgentGlyphPicker`) | Name 2–40 chars after trim. Purpose ≤ 80 chars. Glyph is from the allowed set. |
 | ② Instructions | Multi-line editor (mono off) + **template chips**: Tutor · Writer · Coder · Analyst · Translator EN↔BN · Support. Applying a template into a non-empty editor asks for confirmation. Live char counter. | 20–8,000 chars. Server moderation runs at publish. |
-| ③ Model | Selected model card + "Change" → `LensRoute("agent:<draftKey>", Mode.Agent)`. The result arrives through `LensStore.lens(key)`. | Required. Tier must be in `limits.allowedTiers` (Free: Lite only) and the model must support tools if any tool is on. |
+| ③ Model | Selected model card + "Change" → `LensRoute("agent:<draftKey>", Mode.Agent)`. The result arrives through `LensStore.lens(key)`. | Required. Tier must be in `limits.allowedTiers` (Bronze: Lite only) and the model must support tools if any tool is on. |
 | ④ Knowledge | File list (`FileRepository.upload(ref, FilePurpose.Knowledge)`) with stitch status rings | ≤ `maxKnowledgeFiles`. All files must be `Ready` before publish (processing is allowed while editing). |
 | ⑤ Tools | `ToolToggleRow` per `AgentTool` (icon, name, one-line, cost glyph). Plan-locked tools show a lock that opens upgrade. | Only allowed tools. `web_search` and `url_fetch` show a "may cost credits per use" badge. |
 | ⑥ Starters | Up to 4 starter chips (`StarterEditor`) | Each 2–80 chars. No duplicates. |
@@ -218,7 +218,7 @@ sealed interface AgentDetailIntent { data object StartChat : AgentDetailIntent; 
 
 ## 12. Tests and acceptance checklist
 
-- [ ] `BuilderValidator`: boundary tests for every rule (name 1/2/40/41 chars, instructions 19/20/8000/8001, starters 4/5, disallowed tier on Free, tool requires a tools-capable model).
+- [ ] `BuilderValidator`: boundary tests for every rule (name 1/2/40/41 chars, instructions 19/20/8000/8001, starters 4/5, disallowed tier on Bronze, tool requires a tools-capable model).
 - [ ] `Next` on an invalid step doesn't advance, sets `errors[step]`, and emits `Announce`.
 - [ ] Autosave: 5 quick edits produce exactly one `save()` after 2 s, the first save stores the `agentId`, and restoring from `SavedStateHandle` restores the draft and step.
 - [ ] Exit with a save failure shows "Kept on this device" and the draft persists.

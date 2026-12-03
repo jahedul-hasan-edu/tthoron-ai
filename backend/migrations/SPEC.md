@@ -90,7 +90,7 @@ CREATE TABLE app.model_prices (id uuid PRIMARY KEY, model_id text NOT NULL REFER
   cached_in_mc_per_1k bigint NOT NULL CHECK (cached_in_mc_per_1k >= 0), out_mc_per_1k bigint NOT NULL CHECK (out_mc_per_1k >= 0),
   image_mc bigint NOT NULL DEFAULT 0, page_mc bigint NOT NULL DEFAULT 0, tool_mc bigint NOT NULL DEFAULT 0,
   provider_cost jsonb NOT NULL, UNIQUE (model_id, effective_from));
-CREATE TABLE app.plans (id text PRIMARY KEY CHECK (id IN ('free','starter','pro','team')), name text NOT NULL,
+CREATE TABLE app.plans (id text PRIMARY KEY CHECK (id IN ('bronze','starter','pro','team')), name text NOT NULL,
   price_poisha bigint NOT NULL CHECK (price_poisha >= 0), period text NOT NULL CHECK (period IN ('day','month')),
   monthly_credits_mc bigint NOT NULL CHECK (monthly_credits_mc >= 0), entitlements jsonb NOT NULL, active bool NOT NULL DEFAULT true, version int NOT NULL DEFAULT 1);
 CREATE TABLE app.products (id text PRIMARY KEY, kind text NOT NULL CHECK (kind = 'topup'), price_poisha bigint NOT NULL CHECK (price_poisha > 0),

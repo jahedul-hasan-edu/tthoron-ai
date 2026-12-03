@@ -37,7 +37,7 @@ fun NavGraphBuilder.weaveScreen(navigator: AppNavigator)   // WeaveRoute
     val prompt: String,
     val conversationId: ConversationId?,
     val phase: WeavePhase = WeavePhase.Picking,
-    val weaveMax: Int,                                  // ClientConfig.weaveMax (Starter 2, Pro/Team 3, Free 0)
+    val weaveMax: Int,                                  // ClientConfig.weaveMax (Silver 2, Gold/Team 3, Bronze 0)
     val picks: ImmutableList<LanePickUi>,               // 2..weaveMax; modelId, name, glyph, locked, estimate
     val candidates: ImmutableList<LanePickUi>,          // unlocked models supporting Mode.Chat
     val total: CostEstimate?,                           // sum of lane estimates
@@ -106,7 +106,7 @@ Back: Picking → pop ; Streaming → Leave sheet [Stop all & leave | Stay] ; Do
 
 ## 6. Interactions & states
 - **Caps:**
-  - `weaveMax < 2` (Free): open `UpgradeSheet` on entry and pop on dismiss.
+  - `weaveMax < 2` (Bronze): open `UpgradeSheet` on entry and pop on dismiss.
   - Adding beyond `weaveMax` is disabled, with a caption showing the plan badge.
 - **Insufficient credits:** checked locally before Start (`total.max > available`), with the server 402 as the final word. Opens `InsufficientCreditsSheet`, where "Cheaper lens" swaps the most expensive pick for the cheapest capable model.
 - **Concurrency:** Weave consumes N slots. A 429 `concurrency_limited` shows the cooldown in the Start button, plus a hint.
@@ -159,7 +159,7 @@ Back: Picking → pop ; Streaming → Leave sheet [Stop all & leave | Stay] ; Do
 - [ ] `WeaveViewModel`:
   - [ ] Preselect gives two different families.
   - [ ] The cap is enforced.
-  - [ ] Free shows Upgrade on entry.
+  - [ ] Bronze shows Upgrade on entry.
   - [ ] Total equals the sum of lane estimates.
   - [ ] Confirm opt-out persists.
   - [ ] Keep navigates and replaces the back stack.

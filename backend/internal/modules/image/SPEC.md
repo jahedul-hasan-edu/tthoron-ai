@@ -13,7 +13,7 @@
 
 **Does NOT own:**
 - Image model calls (`gateway.Router.Image`):
-  - **Free** uses an open image model on Hugging Face (e.g. FLUX.1-schnell).
+  - **Bronze** has no image generation (`ImagesPerDay=0`); Silver and Gold use OpenRouter image models.
   - **Paid** uses image-capable models via OpenRouter.
   - Verify each upstream's current image-output API shape for the chosen models.
 - Wallet math (`credit`).
@@ -49,7 +49,7 @@ image/
 
 ```go
 type Aspect  string // "1:1" | "4:5" | "16:9" | "9:16"   → mapped per model to provider sizes (catalog capability image_sizes)
-type Quality string // "standard" | "hd"                  (hd: Pro+ / Team)
+type Quality string // "standard" | "hd"                  (hd: Gold / Team)
 type Image struct {
     ID, WorkspaceID, UserID, GenerationID uuid.UUID
     Prompt, ModelID string; Width, Height int
@@ -114,14 +114,14 @@ type ThreadSink interface {
    - `style` exists in `styles.go`.
    - `quality=hd` requires entitlement.
    - `model.modes ∋ image` and `model.tier ∈ ent.Tiers`, else `plan.model_not_allowed`.
-2. **Daily cap** for Free (`ImagesPerDay`): Redis `INCRBY img:day:{user}:{yyyymmdd} n` with TTL 48 h. If the result exceeds the cap → `DECRBY` + `plan.limit_exceeded{limit:"images_per_day"}`.
-3. **Backpressure:** read the cached depth of the `images` queue (2 s TTL). Depth > `IMAGE_QUEUE_MAX` → `503 overloaded` + `Retry-After: 5`. Free requests are shed first (at 70% of the max).
+2. **Daily cap** per tier (`ImagesPerDay`): Redis `INCRBY img:day:{user}:{yyyymmdd} n` with TTL 48 h. If the result exceeds the cap → `DECRBY` + `plan.limit_exceeded{limit:"images_per_day"}`.
+3. **Backpressure:** read the cached depth of the `images` queue (2 s TTL). Depth > `IMAGE_QUEUE_MAX` → `503 overloaded` + `Retry-After: 5`. Bronze requests are shed first (at 70% of the max).
 4. **Moderation:** `CheckInput` runs **sequentially** for every plan. Images are async, so latency is not critical. `block` → `422 moderation.blocked` and no charge.
 5. **Reserve:** `price := catalog.Price(model)`. `FullMC = MinMC = n × unit_mc` (no partial image batches). `TTL = 30m`. Insufficient → `402 credits.insufficient` + compensating `DECRBY`.
 6. **One tx:**
    - `ExternalGen.CreateExternalTx(kind "image", status queued)`.
    - If `conversation_id` is set: `ThreadSink.RecordImageTurnTx`.
-   - `enq.InsertTx(image.generate, Priority: plan→{Pro/Team:1, Starter:2, Free:3})`.
+   - `enq.InsertTx(image.generate, Priority: plan→{Gold/Team:1, Silver:2, Bronze:3})`.
    - If the tx fails → `credit.Release` + `DECRBY`.
 7. Publish the `meta` event (`generation_id`, `model_id`, `hold_mc`, `lane:0`) and `image{progress:0.05}`.
 8. Return `202 {generation_id, hold_mc, stream_url:"/v1/generations/{id}/stream"}`.
@@ -200,13 +200,13 @@ Progress is read through `GET /v1/generations/{id}/stream`. The `image` event fo
 - API path: one Redis round-trip (cap), one moderation call, one reserve tx, one enqueue tx. No provider I/O on the request path.
 - **Worker bounds:** 32 `images` workers per process. libvips concurrency 2, cache off, ≤ 128 MB per job. Provider slots are enforced by `gateway` (bounded wait). On slot timeout the job retries with backoff.
 - Bytes are streamed (`io.Pipe`) and never base64-re-encoded server-side. Buffers come from `sync.Pool`.
-- **Queue backpressure:** `IMAGE_QUEUE_MAX` (default 2,000 available jobs). Free is shed at 70%.
+- **Queue backpressure:** `IMAGE_QUEUE_MAX` (default 2,000 available jobs). Bronze is shed at 70%.
 
 ## 10. Security and abuse
 
 - **Prompts:** moderation is sequential, for every plan. The strike ladder applies to repeated blocks (BE-AB-09).
 - **Outputs:** the OSS output classifier runs. Hosted providers' own filters are respected.
-- **Cost:** a hold covers all `n` before the job runs. Daily caps apply for Free. The plan-priority queue sheds Free first under load (BE-AB-04, BE-AB-14).
+- **Cost:** a hold covers all `n` before the job runs. Daily caps apply per tier. The plan-priority queue sheds Bronze first under load (BE-AB-04, BE-AB-14).
 - **Storage access:** buckets are private. Only short-lived signed URLs are issued. Keys contain no user text.
 - **Variations:** `source_image_id` must come from `file.GetReady` (scanned and re-encoded) or be one of the user's own `images`.
 
@@ -239,7 +239,7 @@ Progress is read through `GET /v1/generations/{id}/stream`. The `image` event fo
 ## 13. Tests and acceptance checklist
 
 - [ ] `n=4` with a balance for 3 → `402`, no job, the daily counter is compensated.
-- [ ] A Free user's 3rd image of the day → `plan.limit_exceeded`. An `hd` request on Starter → `plan.limit_exceeded`.
+- [ ] A Bronze image request → `plan.limit_exceeded`. An `hd` request on Silver → `plan.limit_exceeded`.
 - [ ] A blocked prompt → `422`, no hold.
 - [ ] Happy path (fake provider): `meta` → progress → 4× `image` → `usage` → `done`. Exactly one ledger debit of `4 × unit_mc`.
 - [ ] The provider returns 3 of 4 → charged for 3. The OSS classifier blocks 1 → charged for the rest. 0 delivered → hold released, `failed`.
@@ -249,11 +249,11 @@ Progress is read through `GET /v1/generations/{id}/stream`. The `image` event fo
 - [ ] The original bytes are byte-identical to the provider output. The display/thumb WebP has no metadata. Blurhash decodes.
 - [ ] The gallery keyset is stable under concurrent inserts. Signed URLs expire at the TTL.
 - [ ] Delete → hidden immediately. The objects and row are gone after the purge.
-- [ ] Load: 500 queued jobs with plan priorities → Pro p95 wait < Free p95 wait. `goleak` and `-race` are clean.
+- [ ] Load: 500 queued jobs with plan priorities → Gold p95 wait < Bronze p95 wait. `goleak` and `-race` are clean.
 
 ## Abuse hardening (from docs/specs/03-abuse-hardening.md)
 
-- ≤4 queued image jobs per user; images/day ceiling (2/60/200); prompt ≤2,000 chars; Free restricted to Hugging Face image models. Canonical matrix row: 03 §3; bounds: 03 §7.
+- ≤4 queued image jobs per user; images/day ceiling (2/60/200); prompt ≤2,000 chars; Bronze has no image generation. Canonical matrix row: 03 §3; bounds: 03 §7.
 
 
 ## Device-only images (overrides earlier sections)

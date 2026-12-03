@@ -180,7 +180,7 @@ UPDATE app.usage_rollup_state SET watermark = $to WHERE name = 'usage_daily';
 revenue_poisha = credits_mc × PoishaPerCredit / 1000                   // list credit value (v1)
 cost_poisha    = cost_usd_micros × usd_bdt × 100 / 1_000_000            // decimal math, rounded half-up
 margin_bps     = (revenue − cost) × 10000 / revenue                     // revenue = 0 ⇒ NULL, flagged
-free_cost_poisha = same cost formula restricted to plan_id = 'free'     // separate free-tier cost KPI
+free_cost_poisha = same cost formula restricted to plan_id = 'bronze'     // separate free-tier cost KPI
 ```
 
 v1 uses the **list** credit value. Realized margin (paid revenue allocated to the credits consumed from paid grants) is a P2 enhancement.

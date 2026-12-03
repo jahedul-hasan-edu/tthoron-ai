@@ -87,7 +87,7 @@ L5  admin → any domain
 ```
 
 - `credit/app` implements `payment/domain.Fulfiller`, `Quoter`, `Reverser` for `topup`; `subscription/app` implements them for `subscription`. The payment module never imports either of them.
-- `subscription/app` implements `credit/domain.AllowanceProvider` (Free daily allowance).
+- `subscription/app` implements `credit/domain.AllowanceProvider` (Bronze daily allowance).
 - `chat/app` implements `generation/domain.ContextBuilder`, `TurnWriter`, `Finalizer`, and `image/domain.ThreadSink` (primitive-typed; adapter in `internal/app`, no import edge).
 - `document/app` (`Retriever`) implements `chat/domain.DocumentContext` (identical `Plan` signature).
 - `agent/app` implements `generation/domain.ToolRuntime`.

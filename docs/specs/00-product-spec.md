@@ -7,8 +7,9 @@
 ## 1. Product in one paragraph
 
 Tthoron AI is a premium AI workspace for users in Bangladesh first. One account and one BDT wallet give access to many models. **We build and host no models.**
-- **Paid plans** reach premium models (GPT, Claude, Gemini and others) through **OpenRouter**.
-- The **Free plan** runs **open-source models via Hugging Face Inference** on our HF account. Users chat, write, code, generate images, analyse documents, and build custom agents. They pay through bKash, Nagad, or cards, and credit usage is transparent: **the cost is shown before it is spent**.
+- Membership has three tiers: **Bronze** (text), **Silver** (text + image), and **Gold** (text + image + video) (§5).
+- **Silver and Gold** reach premium models (GPT, Claude, Gemini and others) through **OpenRouter**.
+- **Bronze** is the entry tier. It runs **open-source models via Hugging Face Inference** on our HF account, and wallet top-ups unlock pay-as-you-go premium text models. Users chat, write, code, generate images (Silver+) and video (Gold), analyse documents, and build custom agents. They pay through bKash, Nagad, or cards, and credit usage is transparent: **the cost is shown before it is spent**.
 
 ## 2. Goals and non-goals
 
@@ -25,13 +26,30 @@ Tthoron AI is a premium AI workspace for users in Bangladesh first. One account 
 
 ## 3. Users and personas
 
-| Persona | Core jobs | What wins them |
-|---------|-----------|----------------|
-| University student | Explain, summarise notes, translate EN↔BN, solve problems | Free daily allowance, Bangla UI, cheap Lite models |
-| Developer | Generate, debug, and explain code; compare models | Code mode, Weave (compare), Frontier models |
-| Creator / marketer | Posts, captions, ad copy, images | Write presets, image studio, Bangla copy quality |
-| Professional (legal, research, finance) | Analyse long documents with citations | Document analysis, privacy controls |
-| SME team (Phase 3) | Shared agents, pooled credits, admin control | Team workspace, invoices with VAT |
+**Launch scope:** 6 customer categories, 18 subcategories, and their initial domains (source of truth: the Tthoron AI Notion page). Featured agents (PRD-F21), Write presets (PRD-F03), and onboarding interest picks map onto these domains.
+
+| Customer category | Subcategory | Initial domains |
+|---|---|---|
+| **1. Students** | School students | Study help, topic explanations, homework guidance |
+| | College / HSC students | Subject learning, exam preparation, notes and summaries |
+| | University students | Research assistance, assignment support, presentations |
+| **2. Job seekers** | Government job candidates | BCS preparation, general knowledge, exam practice |
+| | Private job candidates | CV/resume, cover letters, interview preparation |
+| | Freelancers / remote job seekers | Proposals, client communication, portfolio writing |
+| **3. Content creators** | Social media creators | Facebook posts, captions, content ideas |
+| | YouTube creators | Video scripts, titles, descriptions, thumbnails |
+| | Short-video creators | Reels/TikTok scripts, hooks, story ideas |
+| **4. Small business owners** | Online sellers | Product descriptions, marketing copy, customer replies |
+| | Retail / shop owners | Promotions, product information, business communication |
+| | Restaurants / food businesses | Menu descriptions, promotional content, social media posts |
+| **5. Language learners** | English learners | Grammar, vocabulary, writing correction |
+| | IELTS candidates | Speaking practice, writing feedback, vocabulary |
+| | Other language learners | Translation, conversation practice, basic learning |
+| **6. Health & wellness** | General health information seekers | General health education, medical term explanations, health FAQs |
+| | Patients & caregivers | Understanding medical reports, preparing questions for doctors, care instructions in plain language |
+| | Fitness & nutrition seekers | Healthy meal ideas, nutrition education, beginner fitness guidance |
+
+**Health & wellness guardrails (P0).** Health answers are **general education, never diagnosis, prescription, or dosing advice**. Every health-domain reply carries a "not medical advice — consult a qualified doctor" notice. Emergency signals (chest pain, suicidal intent, overdose, and similar) get a fixed response with Bangladesh emergency numbers (999) instead of model output. Medical-report uploads follow the document data controls (§8) and are never used for anything but the user's own request.
 
 ## 4. Capabilities (itemized)
 
@@ -49,6 +67,7 @@ Tthoron AI is a premium AI workspace for users in Bangladesh first. One account 
 | PRD-F09 | **Auto lens**: the platform picks the cheapest capable model | P2 | 2 |
 | **Creation** ||||
 | PRD-F10 | Image generation: text→image, aspect ratios, style presets, variations | P0 | 2 |
+| PRD-F12 | Video generation: text→video and image→video, short clips, async job with progress (**Gold only**) | P1 | 2 |
 | PRD-F11 | Document analysis: PDF, DOCX, TXT, MD, CSV. Q&A with page citations, summaries | P0 | 2 |
 | **Agents** ||||
 | PRD-F20 | Custom agent builder: identity, instructions, model, knowledge files, tools, starters | P0 | 2 |
@@ -76,17 +95,30 @@ Tthoron AI is a premium AI workspace for users in Bangladesh first. One account 
 
 **Differentiators to protect:** Weave, the Cost Halo (cost before you send), Bangla-quality badges on models (from an internal eval set), and local payments.
 
-## 5. Plans and entitlements *(illustrative; prices are VAT-inclusive)*
+## 5. Membership tiers and entitlements *(illustrative; prices are VAT-inclusive)*
 
-| | **Free** | **Starter** | **Pro** | **Team** (Phase 3) |
+The feature matrix is fixed by the Notion source of truth:
+
+| Feature | **Bronze** | **Silver** | **Gold** |
+|---|---|---|---|
+| Text generation | ✓ | ✓ | ✓ |
+| Image generation | ✗ | ✓ | ✓ |
+| Video generation | ✗ | ✗ | ✓ |
+
+**Minimum wallet purchase: ৳5.**
+
+Limits per tier *(illustrative; tune from data)*:
+
+| | **Bronze** | **Silver** | **Gold** | **Team** (Phase 3, Gold features) |
 |---|---|---|---|---|
-| Price | ৳0 | ৳449 / month | ৳1,449 / month | ৳1,199 / seat / month (min. 3) |
-| Credits | 40 / day (resets 00:00 Asia/Dhaka, no rollover) | 5,000 / month | 18,000 / month | 14,000 / seat / month, pooled |
-| Models (upstream) | Open-source via **Hugging Face** (Lite) | Premium via **OpenRouter**: Lite + Standard | Premium via **OpenRouter**: Lite + Standard + Frontier | All (OpenRouter) |
+| Price | ৳0 (pay-as-you-go wallet) | ৳449 / month | ৳1,449 / month | ৳1,199 / seat / month (min. 3) |
+| Credits | 40 / day free allowance (resets 00:00 Asia/Dhaka, no rollover) + wallet top-ups | 5,000 / month | 18,000 / month | 14,000 / seat / month, pooled |
+| Models (upstream) | Open-source via **Hugging Face** (Lite); Standard via **OpenRouter** when the wallet has top-up credits (D-11) | Premium via **OpenRouter**: Lite + Standard | Premium via **OpenRouter**: Lite + Standard + Frontier | All (OpenRouter) |
 | Concurrent generations | 1 | 2 | 4 | 4 per seat |
 | Requests / minute (generation) | 6 | 20 | 40 | 40 per seat |
 | Max input per message | 8k tokens | 32k | 128k (model limit applies) | 128k |
-| Image generation | 2 / day, standard quality | ✓ | ✓ incl. HD | ✓ incl. HD |
+| Image generation | ✗ | ✓ standard quality | ✓ incl. HD | ✓ incl. HD |
+| Video generation | ✗ | ✗ | ✓ (short clips, daily cap) | ✓ |
 | Documents | 2 / day · 10 MB · 30 pages | 20 MB · 150 pages | 50 MB · 500 pages | 50 MB · 500 pages |
 | Custom agents | 1 (Lite models) | 5 | 25 | 100 shared |
 | Weave (compare) | — | 2 models | 3 models | 3 models |
@@ -98,13 +130,15 @@ Tthoron AI is a premium AI workspace for users in Bangladesh first. One account 
 - **Standard**: mainstream flagship models.
 - **Frontier**: top reasoning and largest models.
 
-**Top-up packs** *(illustrative)*. Valid for 12 months and available on every plan:
+**Wallet top-ups.** Valid for 12 months and available on every tier. **Minimum purchase ৳5**; any whole-taka amount ≥ ৳5 is accepted (custom amount), at the base rate of 10 credits per ৳1. Suggested packs *(illustrative)* carry a bonus:
 
-| Pack | ৳100 | ৳300 | ৳500 | ৳1,000 |
-|------|------|------|------|--------|
-| Credits | 1,000 | 3,150 | 5,400 | 11,200 |
+| Pack | ৳5 (min.) | ৳100 | ৳300 | ৳500 | ৳1,000 |
+|------|------|------|------|------|--------|
+| Credits | 50 | 1,000 | 3,150 | 5,400 | 11,200 |
 
-> Open decision D-11: on the Free plan, does a positive top-up balance unlock the Standard tier (pay-as-you-go)? Recommended: **yes**, but not Frontier.
+> Small top-ups: SSLCommerz and MFS fees have fixed or minimum components, so the payment fee on a ৳5 top-up can exceed the margin. The checkout shows the gateway fee where one applies; the pricing guard (§6.6) tracks margin **per top-up size band**, and the per-day `pay` limits (01 §rate limits) cap micro-payment abuse.
+
+> Decision D-11 (resolved): on Bronze, a positive top-up balance unlocks the Standard text tier (pay-as-you-go), never Frontier, image, or video.
 
 ## 6. Credit economics
 
@@ -123,7 +157,23 @@ charge_mc = ceil( in_tokens/1000        × in_rate_mc
                 + tool_calls × tool_rate_mc )
 rate_mc = provider_cost_usd × fx_usd_bdt ÷ credit_value_bdt × 1000 × (1 + markup)
 ```
-- `markup` is set so that **gross margin ≥ 45%** after payment fees (~1.5–2.5%), VAT, and infrastructure, measured at P90 usage.
+- `markup` is set so that **gross margin ≥ 45%** after every cost component below, measured at P90 usage.
+
+**Cost components.** Every customer transaction and AI generation must account for:
+
+| Cost component | Description | How it is captured |
+|---|---|---|
+| SSLCommerz fee | Payment gateway transaction fee (and bKash/Nagad equivalents) | Per payment, from the gateway settlement record |
+| OpenRouter fee | Fee charged when buying OpenRouter credits | % of each OpenRouter credit purchase, amortised into `provider_cost_usd` |
+| Currency exchange fee | BDT→USD conversion and bank charges | Spread + bank charges on each USD purchase, folded into `fx_usd_bdt` (effective rate, not mid-market) |
+| Storage / VM cost | Database, storage, server and infrastructure | Monthly infra cost ÷ credits consumed, as a per-credit overhead |
+| AI generation cost | Actual text, image and video generation charges | Per generation, from the upstream usage record |
+
+```
+Total cost = SSLCommerz fee + OpenRouter fee + currency exchange fee + storage/VM cost + AI generation cost
+Profit     = Customer payment (net of VAT) − Total cost
+```
+The nightly margin job (§6.6) reports each component separately per model, per tier, and per day.
 - Prices are versioned (`model_prices.effective_from`). A settlement always references the price version that was active **when the hold was created**. Price changes are never retroactive.
 
 **Typical cost per action** *(illustrative)*:
@@ -135,6 +185,7 @@ rate_mc = provider_cost_usd × fx_usd_bdt ÷ credit_value_bdt × 1000 × (1 + ma
 | Frontier reply | 30–90 |
 | Heavy reasoning reply | 50–300 |
 | Image 1024² | 25–60 |
+| Video clip (~5 s) | 300–1,500 |
 | Document ingestion | 0.5 / page |
 
 ### 6.3 Holds (reserve → settle)
@@ -160,8 +211,8 @@ Daily free allowance → plan credits (expire at period end) → promo credits �
 - Margin < 30% on any model → alert. Repricing requires **dual approval** in the admin console, is announced in-app, and is never retroactive.
 - **Global spend guard**, with two budgets:
   - **OpenRouter (paid traffic):** a daily USD budget, plus credit-balance monitoring. At 80% the platform alerts. At 100%, paid traffic falls back to HF models where allowed.
-  - **Hugging Face (Free traffic):** a monthly USD budget. At 100%, the Free tier shows a "busy" state.
-  - **Free traffic never spills over to OpenRouter.**
+  - **Hugging Face (Bronze traffic):** a monthly USD budget. At 100%, the Bronze tier shows a "busy" state.
+  - **Bronze traffic never spills over to OpenRouter.**
 
 ### 6.7 Transparency (UX contract)
 - A cost estimate (**Cost Halo**) appears before send.
@@ -179,7 +230,7 @@ Daily free allowance → plan credits (expire at period end) → promo credits �
 | Google Play Billing | Play Billing Library + server verification | **Required if D-01 resolves that way** | 1 (conditional P0) |
 
 - **Subscription model:** prepaid 30-day periods.
-  - **Auto-renew only where the gateway supports tokenized recurring charges.** Otherwise the user gets renewal reminders at T-3d, T-1d, and T0, then a 3-day grace period, then a downgrade to Free. Top-up credits survive a downgrade.
+  - **Auto-renew only where the gateway supports tokenized recurring charges.** Otherwise the user gets renewal reminders at T-3d, T-1d, and T0, then a 3-day grace period, then a downgrade to Bronze. Top-up credits survive a downgrade.
   - **Upgrade** takes effect immediately and charges a prorated difference.
   - **Downgrade** takes effect at period end.
   - **Cancel** is one tap and takes effect at period end. No dark patterns.
@@ -193,7 +244,7 @@ Daily free allowance → plan credits (expire at period end) → promo credits �
 
 - **Strike ladder:** warning → 24 h restriction (Lite models only, no images) → 7-day restriction → suspension and review.
 - **Zero tolerance:** child sexual abuse material, credible violent threats, and weapons of mass harm. These trigger an immediate block and preserved evidence, and are reported where the law requires (D-03).
-- **Free-tier integrity:** free credits require a verified phone number and an integrity-passing device. One free grant per phone and per device.
+- **Bronze-tier integrity:** free credits require a verified phone number and an integrity-passing device. One free grant per phone and per device.
 - **No "unlimited" marketing.** Every plan has explicit caps (§5).
 - **In-app reporting** on every AI output (text and images). Google Play's AI-generated content policy requires it.
 - **Privacy:**
@@ -243,7 +294,7 @@ Daily free allowance → plan credits (expire at period end) → promo credits �
 
 - **Activation:** first AI reply within 10 minutes of signup (target ≥ 70%).
 - **Retention:** D1 / D7 / D30.
-- **Monetisation:** Free→Paid conversion (target 3–5% by month 3), ARPPU (BDT), gross margin per credit.
+- **Monetisation:** Bronze→Silver/Gold conversion (target 3–5% by month 3), ARPPU (BDT), gross margin per credit.
 - **Quality:** TTFT p50/p95 per model, generation error rate, crash-free users ≥ 99.5%, ANR < 0.2%.
 - **Payments:** success rate per gateway, time-to-credit after payment (p95 < 10 s).
 - **Trust:** moderation block rate, reports per 1k messages, abuse-flagged accounts.
@@ -253,17 +304,17 @@ Daily free allowance → plan credits (expire at period end) → promo credits �
 | ID | Decision / risk | Owner | Recommendation |
 |----|-----------------|-------|----------------|
 | **D-01** | Play Billing vs. local gateways for in-app digital purchases | Product + legal | **Verify the Play policy for Bangladesh first.** Keep payment adapters pluggable. |
-| D-02 | Upstream terms: OpenRouter and Hugging Face (resale/wrapping, availability for BD users), the upstream vendors' usage policies, and **open-model licenses** (e.g. the Llama and Gemma licenses for commercial use) | Legal | Review all of them and pass usage policies through to users. Keep a license register per Free model. |
-| D-12 | Single-vendor dependency (OpenRouter for paid, HF for Free) | Eng | The `Provider` port allows adding a direct upstream later. Monitor upstream status. Paid can degrade to HF models, and maintenance mode is the last resort. |
+| D-02 | Upstream terms: OpenRouter and Hugging Face (resale/wrapping, availability for BD users), the upstream vendors' usage policies, and **open-model licenses** (e.g. the Llama and Gemma licenses for commercial use) | Legal | Review all of them and pass usage policies through to users. Keep a license register per Bronze model. |
+| D-12 | Single-vendor dependency (OpenRouter for paid, HF for Bronze) | Eng | The `Provider` port allows adding a direct upstream later. Monitor upstream status. Paid can degrade to HF models, and maintenance mode is the last resort. |
 | D-03 | Bangladesh data-protection law status and obligations (incl. reporting duties) | Legal | Engage counsel and design for consent, export, and deletion now |
 | D-04 | VAT and tax treatment of digital services, and invoice format | Finance | Tax advisor. Prices shown VAT-inclusive. |
 | D-05 | Hosting region (Singapore vs. Mumbai) | Eng | Measure RTT from major BD ISPs. Co-locate the API and DB. |
-| D-06 | Minimum age / content rating | Product + legal | 18+ at launch (lower risk). Revisit. |
+| D-06 | Minimum age / content rating | Product + legal | **Conflict:** the launch scope (§3) targets school and HSC students, many under 18. Either lower the minimum age (needs parental consent, a teen content profile, and a Play "Teacher Approved"/Families review) or limit the Students category to 18+ at launch. Decide before Phase 1. |
 | D-07 | Final brand name and logo | Product | — |
-| D-08 | Free-tier open-source lineup on Hugging Face | Eng | Validate with a Bangla and English eval. Candidates: an 8B-class Llama 3.x instruct, a 7B-class Qwen2.5/Qwen3 instruct, a small Gemma instruct, a multilingual e5/bge embedding model, a Llama Guard–class safety model, and FLUX.1-schnell for images. Start on HF Inference Providers and move hot models to dedicated Inference Endpoints. |
+| D-08 | Bronze-tier open-source lineup on Hugging Face | Eng | Validate with a Bangla and English eval. Candidates: an 8B-class Llama 3.x instruct, a 7B-class Qwen2.5/Qwen3 instruct, a small Gemma instruct, a multilingual e5/bge embedding model, a Llama Guard–class safety model, and FLUX.1-schnell for images. Start on HF Inference Providers and move hot models to dedicated Inference Endpoints. |
 | D-09 | SMS OTP gateway (local BD aggregator) | Eng | Two providers with failover |
 | D-10 | Confirm the list of "11 design principles" | Design | 02 §4 proposes a list. Remap if a different canon is intended. |
-| D-11 | Free plan + top-up unlocks Standard tier? | Product | Yes (excluding Frontier) |
+| D-11 | Bronze tier + top-up unlocks Standard tier? | Product | Yes (excluding Frontier) |
 
 ## 14. Device-only images (decision 2026-11-25; overrides earlier image storage wording)
 

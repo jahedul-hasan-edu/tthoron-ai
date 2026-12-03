@@ -203,7 +203,7 @@ When `file.scan` exhausts its retries, the file goes to `failed{file.scan_unavai
 
 **BE-AB-11 (upload abuse):**
 - Exact signed length. Magic-byte sniffing (the declared mime is never trusted). Server-verified SHA-256.
-- ClamAV, fail-closed. Plan byte and day quotas. Free retention of 90 days, enforced by the `user` retention job.
+- ClamAV, fail-closed. Plan byte and day quotas. Bronze retention of 90 days, enforced by the `user` retention job.
 
 **Other controls:**
 - Object keys contain no user input. Filenames are sanitized (control characters and path separators stripped, NFC-normalized) and appear only in DTOs.
@@ -245,7 +245,7 @@ When `file.scan` exhausts its retries, the file goes to `failed{file.scan_unavai
 - [ ] A JPEG with GPS EXIF → the derived WebP has no metadata and long edge ≤ 2048.
 - [ ] A document goes to `processing`, and `doc.extract` is enqueued in the same tx (rollback test).
 - [ ] `GetReady` on another workspace's file → `not_found`. On a non-ready file → `conflict.state`.
-- [ ] Free quota: the 3rd document upload in a day → `plan.limit_exceeded`.
+- [ ] Bronze quota: the 3rd document upload in a day → `plan.limit_exceeded`.
 - [ ] Purge deletes objects and the row, and `document_chunks` cascade.
 - [ ] `file.gc` cleans `pending` rows > 1 h.
 - [ ] Authz matrix rows for all 5 routes. `goleak` passes in the scan tests.

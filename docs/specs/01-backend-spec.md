@@ -95,7 +95,7 @@ POST /v1/conversations/{id}/messages   (Accept: text/event-stream, Idempotency-K
 | Cache, limits, fan-out | Redis 7 / Valkey 8 | `go-redis/v9`, `redis_rate` (GCRA), Lua scripts |
 | In-process cache | `otter` (or `ristretto`) + `singleflight` | Catalog, plans, entitlements |
 | Object storage | S3-compatible (R2 / S3 / Supabase Storage) | Presigned PUT/GET only |
-| AI upstreams | **OpenRouter** for paid tiers and **Hugging Face Inference Providers** for the Free tier (open-source models). Both are OpenAI-compatible and share one thin SSE client. | We build and host **no** models and integrate no vendor APIs directly. Everything sits behind the `Provider` port. |
+| AI upstreams | **OpenRouter** for paid tiers and **Hugging Face Inference Providers** for the Bronze tier (open-source models). Both are OpenAI-compatible and share one thin SSE client. | We build and host **no** models and integrate no vendor APIs directly. Everything sits behind the `Provider` port. |
 | Validation | `go-playground/validator` (Gin binding) + domain validators | |
 | Auth | `golang-jwt/jwt/v5` (EdDSA), opaque refresh tokens | |
 | Resilience | `sony/gobreaker/v2`, `x/sync/semaphore`, `x/sync/errgroup`, `x/sync/singleflight` | |
@@ -220,15 +220,15 @@ type ChatStream interface {
 ```
 - **Two upstream adapters** share one OpenAI-compatible streaming client, each with its own config:
   - **`openrouter`** serves the **paid tiers**: chat, code, vision, and image-capable premium models. `provider_model_id` = the OpenRouter slug (e.g. `anthropic/…`, `openai/…`, `google/…`).
-  - **`huggingface`** serves the **Free tier**: open-source models through HF Inference Providers (`https://router.huggingface.co/v1`, HF token), with dedicated Inference Endpoints as the scale-up path. `provider_model_id` = the HF repo id. HF also serves the **embedding model** (all tiers), the **moderation classifier**, and **Free image generation**.
+  - **`huggingface`** serves the **Bronze tier**: open-source models through HF Inference Providers (`https://router.huggingface.co/v1`, HF token), with dedicated Inference Endpoints as the scale-up path. `provider_model_id` = the HF repo id. HF also serves the **embedding model** (all tiers), and the **moderation classifier**. Bronze has no image generation.
 - **Routing rule:** `models.upstream` ∈ {`openrouter`, `huggingface`}.
-  - Free traffic is **never** routed to OpenRouter. Entitlement enforces this, and the gateway checks it again.
-  - Free fallback stays within HF. Paid fallback stays within OpenRouter, with HF allowed only where the catalog permits.
-- **Recommended Free lineup** (validate with the Bangla and English eval before launch; catalog rows only, never in code):
+  - Bronze traffic is **never** routed to OpenRouter. Entitlement enforces this, and the gateway checks it again.
+  - Bronze fallback stays within HF. Paid fallback stays within OpenRouter, with HF allowed only where the catalog permits.
+- **Recommended Bronze lineup** (validate with the Bangla and English eval before launch; catalog rows only, never in code):
   - Chat: an 8B-class Llama 3.x instruct, a 7B-class Qwen2.5/Qwen3 instruct, and a small Gemma instruct.
   - Embeddings: a multilingual e5/bge model.
   - Moderation: a Llama Guard–class safety model.
-  - Images: FLUX.1-schnell, if image generation stays in Free.
+  - Images: none (Bronze excludes image generation).
 - **OpenRouter request features** we use:
   - the fallback list `models`
   - `provider` routing preferences, including disallowing data collection / preferring zero-retention endpoints
@@ -236,7 +236,7 @@ type ChatStream interface {
   - **Verify the current field names in OpenRouter's docs.**
 - **Catalog sync:** the `catalog.sync` job pulls OpenRouter's models endpoint (prices, context length, modalities). Changes land as *pending* and an admin reviews them before enabling. HF models are added manually. Their cost basis is HF's billed usage, or the dedicated endpoint's hourly cost amortized over expected tokens. Credit rates for both follow 00 §6.2.
 - **Cost:** taken from the upstream's returned usage/cost data when present, otherwise computed from the catalog price.
-- **HF rate limits and cold starts:** 429 or a 503 "loading" response puts the request in a short Free-tier queue with backoff before the first token. If it still fails, the app shows the "busy" UX (`overloaded`).
+- **HF rate limits and cold starts:** 429 or a 503 "loading" response puts the request in a short Bronze-tier queue with backoff before the first token. If it still fails, the app shows the "busy" UX (`overloaded`).
 - **Normalized format:** roles `system|user|assistant|tool`, and parts `text|image|file|tool_call|tool_result`. Adapters translate tool schemas, stop reasons, and usage (including cached and reasoning tokens).
 - **Key pools (optional):** one or more keys per upstream (OpenRouter keys, HF tokens). Honor 429 and `Retry-After` cooldowns.
 - **Transport:**
@@ -276,6 +276,13 @@ type ChatStream interface {
 - Safety: prompt moderation before the call. Provider filters apply. **Open-source models get an output safety classifier**, because they lack built-in filters.
 - Outputs are re-encoded with metadata stripped. Provenance (C2PA or watermark) is kept where the provider supplies it. Images are served through **signed CDN URLs (TTL 15 min)**.
 
+### 4.8a `video` — generation (BE-VID, Phase 2, Gold only)
+- Same async pattern as `image`: River queue `videos` (priority by plan), hold for the full clip before the job runs → OpenRouter (or a direct video upstream behind the `Provider` port) → poll the upstream job → download → settle → push and SSE progress.
+- **Entitlement:** `VideoPerDay > 0` only on Gold and Team. Bronze and Silver get `plan.feature_not_included{feature:"video"}`.
+- Limits: clip ≤ 10 s, ≤ 1080p, ≤ 2 queued video jobs per user. The hold covers duration × `video_rate_mc`; failures before output release the hold in full.
+- Safety: prompt moderation before the call, image-input moderation for image→video, output frame sampling through the image classifier.
+- Storage follows 00 §14: the clip is held server-side ≤ 10 minutes for one device download, then deleted; an undownloaded clip is refunded.
+
 ### 4.9 `document` — analysis and RAG (BE-DOC)
 - **Pipeline:**
   1. Presigned upload.
@@ -313,7 +320,7 @@ type ChatStream interface {
   - Otherwise `subscription.remind` sends reminders at T-3d, T-1d, and T0.
 - **Upgrade:** immediate, prorated charge, top-up grant of the credit difference.
 - **Downgrade:** at period end.
-- **Free daily allowance:** a lazy grant created on the first request of the day (Asia/Dhaka), not a cron that fans out to all users.
+- **Bronze daily allowance:** a lazy grant created on the first request of the day (Asia/Dhaka), not a cron that fans out to all users.
 
 ### 4.13 `payment` — BDT gateways (BE-PAY)
 - **Adapter port:** `CreatePayment`, `Execute/Verify`, `Query`, `Refund`, `ParseWebhook`, and `Capabilities{recurring, refund_partial}`.
@@ -325,6 +332,8 @@ type ChatStream interface {
   4. The app polls the intent.
   5. The backend **verifies server-to-server** (execute/validate/query) and through webhook/IPN, whichever arrives first.
   6. A single idempotent fulfilment tx runs.
+- **Minimum wallet purchase: ৳5** (500 poisha). `POST /v1/payments/intents` with `purpose=topup` accepts a pack `product_id` **or** a custom `amount_poisha` that is a whole taka ≥ 500 and ≤ the per-intent max; smaller amounts return `validation.amount_below_minimum`. Credits for a custom amount = amount × base rate (10 credits per ৳1), no bonus.
+- **Fee capture:** each succeeded intent stores `gateway_fee_poisha` from the gateway response or settlement report, so the margin job (00 §6.2) can charge the SSLCommerz/bKash/Nagad fee per transaction.
 - **Fulfilment tx:** `intent → succeeded` (conditional update `WHERE status IN ('pending','created')`), then a grant, ledger entry, subscription activation, and invoice number. Exactly-once is guaranteed by unique `(gateway, gateway_ref)` and `ledger.idempotency_key`.
 - **Checks:**
   - Amount, currency, and merchant must match the intent.
@@ -356,15 +365,16 @@ type ChatStream interface {
 ### 4.15 `usage` (BE-USE)
 - `usage_events` gets one row per generation, inserted **inside the settle tx** so it stays consistent with the ledger. It is partitioned monthly.
 - `usage.rollup` runs every 5 min and upserts incrementally from a watermark into `usage_daily`. App charts read only `usage_daily` (from the replica).
-- A margin view joins provider cost (USD micros) against credits charged, per model per day.
+- A margin view joins provider cost (USD micros) against credits charged, per model per day. It reports every 00 §6.2 cost component separately: gateway fee (`payment_intents.gateway_fee_poisha`), OpenRouter credit-purchase fee and FX/bank charges (from `fx_rates`), infra overhead per credit (`infra_costs`, monthly), and upstream generation cost.
 
 ### 4.16 `moderation` / trust and safety (BE-TNS)
 - **Input:** a local fast filter (patterns + blocklists) runs inline. An open safety-classifier model (Llama Guard–class) **on Hugging Face** (300 ms budget) runs **speculatively in parallel** with the generation (§2.3 step 8).
-  - Free and `limited`-risk users run **sequentially**, which costs some latency but is safer.
+  - Bronze and `limited`-risk users run **sequentially**, which costs some latency but is safer.
 - **Output:** a streaming classifier on accumulated text every ~400 tokens for OSS models. Hosted providers' own filters are respected.
 - **Images:** prompt check before the call, and an output classifier for OSS image models.
 - **Actions:** `allow | warn | block`. Every non-allow action writes `moderation_events`. The strike ladder is in 00 §8.
 - `POST /v1/reports` feeds a review queue in the admin API.
+- **Health domain (00 §3 guardrails):** a health classifier label routes replies through a system-prompt policy (education only; no diagnosis, prescription, or dosing) and appends the "not medical advice" notice. Emergency-intent hits (self-harm, overdose, chest pain, and similar) return the fixed emergency response (999) without calling the provider, at zero charge.
 
 ### 4.17 `file` (BE-FILE)
 - Uploads go **directly to object storage** through a presigned PUT, with a content-length-range and type in the policy. The API never proxies file bytes, which saves memory and bandwidth.
@@ -489,7 +499,8 @@ audit_logs(id uuid, created_at timestamptz, actor_type text, actor_id uuid, acti
 idempotency_keys(user_id uuid, key text, route text, request_hash bytea, status int, response bytea,
                  expires_at timestamptz, primary key (user_id, key))
 feature_flags(key text pk, rules jsonb, updated_at timestamptz)
-fx_rates(day date pk, usd_bdt numeric(12,4))
+fx_rates(day date pk, usd_bdt numeric(12,4), effective_usd_bdt numeric(12,4), openrouter_fee_pct numeric(5,2))   -- effective = mid-market + exchange spread + bank charges
+infra_costs(month date pk, storage_vm_bdt_poisha bigint)
 ```
 
 ### 5.3 Index catalogue (hot paths)
@@ -525,7 +536,7 @@ fx_rates(day date pk, usd_bdt numeric(12,4))
 | audit_logs | Monthly range | 36 months (legal confirm) |
 | generations | — (small, operational) | 90 days (job prunes) |
 | moderation_events | — | 24 months |
-| messages | Unpartitioned at launch. Scale path: hash-partition on `conversation_id` at ~500M rows. | Free: 90 days. Paid: until the user deletes. |
+| messages | Unpartitioned at launch. Scale path: hash-partition on `conversation_id` at ~500M rows. | Bronze: 90 days. Paid: until the user deletes. |
 
 Partitions are created **3 months ahead** by a maintenance job. Old partitions are detached and dropped, never `DELETE`d.
 
@@ -716,7 +727,7 @@ event: done      id: n   data: {"status":"complete|cancelled|interrupted"}
 | `read` | user | 120 / min, burst 40 |
 | `write` | user | 60 / min, burst 20 |
 | `gen` | user (plan) + IP | Plan RPM (00 §5) + concurrency slots. IP 120 / min. |
-| `upload` | user | Free 5 / h · paid 30 / h, plus plan byte quotas |
+| `upload` | user | Bronze 5 / h · paid 30 / h, plus plan byte quotas |
 | `pay` | user | 10 intents / h, ≤ 5 pending |
 | `events` | device | 6 batches / min |
 | `webhook` | source IP | Allowlist + 300 / min |
@@ -728,13 +739,14 @@ event: done      id: n   data: {"status":"complete|cancelled|interrupted"}
 
 **Daily ceilings** (apply even with balance; tune from data; enforced in the guard as 24 h sliding counters):
 
-| Ceiling | Free | Starter | Pro |
+| Ceiling | Bronze | Silver | Gold |
 |---------|------|---------|-----|
 | Generations / day | 150 | 1,500 | 4,000 |
 | Credits spent / day | allowance | 40% of the monthly grant | 40% of the monthly grant |
-| Images / day | 2 | 60 | 200 |
+| Images / day | 0 (not included) | 60 | 200 |
+| Video clips / day | 0 (not included) | 0 (not included) | 10 |
 | Uploads / day | 2 | 50 | 150 |
-| Payment intents / day | — | 20 | 20 |
+| Payment intents / day | 20 (wallet top-ups) | 20 | 20 |
 
 Workspace-wide caps (Team) = per-seat value × seats. Exceeding a ceiling returns `plan.limit_exceeded` with `limit` set and resets on a rolling basis. Full abuse matrix: [03-abuse-hardening.md](03-abuse-hardening.md).
 
@@ -896,7 +908,7 @@ gorm.Config{
 ### 9.1 Threat model (top concerns)
 1. Credit and money theft (double-spend, replay, forged payment callbacks).
 2. Account takeover (OTP abuse, token theft).
-3. Free-tier farming and API proxy reselling.
+3. Bronze-tier farming and API proxy reselling.
 4. BOLA/IDOR on threads, files, and agents.
 5. Prompt injection through documents and tools into data exfiltration.
 6. SSRF via agent tools.
@@ -931,7 +943,7 @@ gorm.Config{
 - TLS 1.2+ end to end. Database and object storage encrypted at rest. Private buckets only.
 - **Prompts and outputs are never logged.** Logs carry IDs and sizes only, and user IDs are pseudonymized in analytics exports.
 - Provider zero/limited-retention options are used where offered. Model-training opt-out is set on every provider account.
-- Retention: Free history 90 days, paid until deleted. Account deletion completes in ≤ 30 days. Backups expire within 35 days.
+- Retention: Bronze history 90 days, paid until deleted. Account deletion completes in ≤ 30 days. Backups expire within 35 days.
 
 ### 9.5 Supply chain and runtime hardening
 - Dependencies are pinned. Renovate is set to weekly. `govulncheck` gates CI. An SBOM (Syft) is attached to every image. Images are signed with cosign and verified at deploy.
@@ -944,8 +956,8 @@ gorm.Config{
 
 | ID | Abuse vector | Controls |
 |----|--------------|----------|
-| BE-AB-01 | Free-credit farming (multi-account) | Free grant only after phone OTP and a passing integrity verdict. One grant per phone, per device (integrity device-recall if available, plus install-ID heuristics), and per payment instrument. Signup velocity per IP/ASN/device. Disposable-email blocklist. |
-| BE-AB-02 | Reselling our API as a cheap proxy | Integrity verdict bound to the session (re-checked on refresh and risky actions, **not per message**, to respect Play Integrity quotas). Free tier requires a `trusted` device. Anomaly detection on uniform timing, 24×7 activity, and non-app header fingerprints. |
+| BE-AB-01 | Free-allowance farming (multi-account) | Bronze grant only after phone OTP and a passing integrity verdict. One grant per phone, per device (integrity device-recall if available, plus install-ID heuristics), and per payment instrument. Signup velocity per IP/ASN/device. Disposable-email blocklist. |
+| BE-AB-02 | Reselling our API as a cheap proxy | Integrity verdict bound to the session (re-checked on refresh and risky actions, **not per message**, to respect Play Integrity quotas). Bronze tier requires a `trusted` device. Anomaly detection on uniform timing, 24×7 activity, and non-app header fingerprints. |
 | BE-AB-03 | Account sharing | Device caps per plan, concurrency slots, impossible-travel and IP-churn detection → step-up OTP |
 | BE-AB-04 | Cost bombs (huge prompts, long outputs, agent loops) | Plan input caps, `max_output_tokens` fitted to balance, holds, tool-step, budget, and wall-clock caps, per-model max duration |
 | BE-AB-05 | Concurrency flooding | Per-user slots (Lua), per-IP gen limit, Weave counts N slots |
@@ -954,10 +966,10 @@ gorm.Config{
 | BE-AB-08 | Promo and referral abuse | Codes hashed and rate-limited. One per user, phone, and device. Referral reward only after the referee's first paid purchase that clears a 7-day hold. |
 | BE-AB-09 | Harmful content generation | Speculative moderation, OSS output classifier, strike ladder, reports queue, zero-tolerance escalation |
 | BE-AB-10 | Prompt injection via docs or tools | Untrusted-data wrapping, least-privilege tools, no cross-tenant retrieval (workspace filter enforced in SQL), no side-effect tools in v1 |
-| BE-AB-11 | Upload abuse (malware, bombs, storage farming) | Type sniffing, ClamAV, sandboxed extraction limits, per-plan byte and page quotas, Free retention 90 days |
+| BE-AB-11 | Upload abuse (malware, bombs, storage farming) | Type sniffing, ClamAV, sandboxed extraction limits, per-plan byte and page quotas, Bronze retention 90 days |
 | BE-AB-12 | Enumeration and scraping | Uniform auth responses, 404-on-unauthorized, non-sequential IDs, keyset cursors that are opaque and HMAC-signed |
 | BE-AB-13 | L7 DDoS and slowloris | Edge WAF and bot management, per-IP limits, strict server timeouts, ingress limiter |
-| BE-AB-14 | Runaway provider spend | Per-provider daily USD budget with 80% alert and 100% Free-tier cut-off. Per-user daily anomaly (z-score vs. history) → hold for review. |
+| BE-AB-14 | Runaway provider spend | Per-provider daily USD budget with 80% alert and 100% Bronze-tier cut-off. Per-user daily anomaly (z-score vs. history) → hold for review. |
 | BE-AB-15 | Insider misuse | Admin SSO+MFA, RBAC, dual control on credits, refunds, and pricing, immutable audit log, quarterly access review |
 
 ---
@@ -970,7 +982,7 @@ gorm.Config{
 |-------|---------|----------|
 | L0 | Normal | — |
 | L1 | Provider/model breaker open | Route to the fallback model (announced via `meta.fallback_from`). Lens shows the model as "degraded". |
-| L2 | Load: shedding `free-gen` | Free tier limited to Lite models with a queue (≤ 1 s wait). Weave and image gen are paused for Free. |
+| L2 | Load: shedding `free-gen` | Bronze tier limited to Lite models with a queue (≤ 1 s wait). Weave is paused for Bronze. |
 | L3 | DB replica lag or primary pressure | Usage charts serve cached data with a "stale" flag. History reads go to the primary with smaller pages. Background jobs are paused. |
 | L4 | Redis down | Per-instance in-memory limiter (conservative: half the limits). Concurrency enforced locally. Reattach disabled; clients retry the send with the same idempotency key. |
 | L5 | Severe incident | `maintenance` flag: read-only history, generation off, payments queue verification only |

@@ -100,7 +100,7 @@ type Purger interface{ Name() string; Purge(ctx context.Context, userID, workspa
 - `display_name`: trimmed, 1–60 runes, no control or zero-width characters.
 - `locale ∈ {en, bn}`.
 - `prefs.theme ∈ {system, light, dark}`, `prefs.auto_fallback` bool, `prefs.analytics_opt_in` bool.
-- `prefs.history_retention_days ∈ {30, 90, 365, 0}`. Values above the plan default are rejected for Free.
+- `prefs.history_retention_days ∈ {30, 90, 365, 0}`. Values above the plan default are rejected for Bronze.
 - Email and phone changes are **not** in v1 PATCH. A Phase 2 endpoint will require step-up with scope `phone.change`.
 
 **SetPushToken:**

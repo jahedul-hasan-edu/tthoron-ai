@@ -94,7 +94,7 @@ sealed interface LensEffect {
   5. "Tune" disclosure row (`KGhostButton` with chevron) opens `TunePanel`.
 - **`ModelLensCard`** (fold corner top-start, `surface`):
   - `KModelGlyph` in `brand` (glyphs are grouped by vendor family), the name, and a family caption.
-  - Models with `capabilities.open_source` (the Free-tier Hugging Face models) show an **"Open-source"** capability badge.
+  - Models with `capabilities.open_source` (the Bronze-tier Hugging Face models) show an **"Open-source"** capability badge.
   - Capability badges (outlined glyphs).
   - **Mini-bars:** three bars of 5 stitches each. Filled stitches use `brand`, empty stitches use `hairline`. Never accent.
   - The typical-reply cost in credits, in a `Caption`.
@@ -130,7 +130,7 @@ sealed interface LensEffect {
 - API: `GET /v1/models` (ETag, refreshed by Desk/app), `GET /v1/plans`.
 
 ## 8. Accessibility & localization
-- **Card semantics** (merged): "<name>, <tier>, speed 4 of 5, quality 5 of 5, cost 3 of 5, supports vision and files, about 8 credits per reply", followed by "locked, needs Pro" or "currently degraded".
+- **Card semantics** (merged): "<name>, <tier>, speed 4 of 5, quality 5 of 5, cost 3 of 5, supports vision and files, about 8 credits per reply", followed by "locked, needs Gold" or "currently degraded".
 - The selected card has `selected = true`. Custom actions: Use, Details.
 - The mode segmented control and tier chips use `Role.Tab` with `selected` state.
 - The slider reports `stateDescription` "Creativity: balanced", not a raw float.

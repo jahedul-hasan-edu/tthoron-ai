@@ -24,7 +24,7 @@ backend/test/
 │   ├── db.go              # migrate once per package (template DB clone per test: CREATE DATABASE … TEMPLATE)
 │   ├── app.go             # boots internal/app API with fakes (in-process httptest.Server), returns Client
 │   ├── client.go          # typed HTTP client (uses api/ generated types) + SSE reader + auth helpers
-│   ├── builders.go        # NewUser(), NewWorkspace(), WithPlan("pro"), WithCredits(mc), NewConversation()…
+│   ├── builders.go        # NewUser(), NewWorkspace(), WithPlan("gold"), WithCredits(mc), NewConversation()…
 │   └── clock.go           # shared fake clock wiring
 ├── fakeprovider/
 │   ├── main.go            # standalone binary (docker image `fakeprovider`) + library for in-process use
@@ -155,7 +155,7 @@ Random sequences of grant, reserve, settle (actual ≤ hold), release, expire-sw
 | `smoke.js` | 1 min, 20 VUs, all read routes + 1 stream | `http_req_failed < 0.5%` |
 | `baseline.js` | Cached GETs ramping to 3,000 RPS per instance | `p(50)<15ms, p(95)<50ms, p(99)<120ms` (server time via `Server-Timing`) |
 | `sse_streams.js` | Ramp to 5,000 concurrent streams per instance (fake provider TPS 60, 300 tokens) | Gateway overhead p95 < 40 ms (scraped metric), chunk delivery p95 < 30 ms, 0 dropped settlements, idle stream memory < 64 KB (RSS delta / streams) |
-| `spike.js` | 0 → 3× peak in 30 s | Free-tier gen is shed **first**: paid success ≥ 99%, 503s carry `Retry-After`, no 5xx other than 503, recovery < 60 s |
+| `spike.js` | 0 → 3× peak in 30 s | Bronze-tier gen is shed **first**: paid success ≥ 99%, 503s carry `Retry-After`, no 5xx other than 503, recovery < 60 s |
 | `soak.js` | 1 h at 2× launch peak (01 §9) | No upward trend in heap or goroutines (Pyroscope diff), DB pool acquire p99 < 2 ms, ledger drift 0 |
 | `payments.js` | Intent create + simulated webhook races (duplicate, out-of-order, webhook-before-redirect) | Exactly one fulfilment per intent. Credits visible p95 < 10 s. |
 
@@ -227,7 +227,7 @@ The fake provider is a **fake OpenAI-compatible upstream** serving **both** adap
 
 ## Abuse hardening (from docs/specs/03-abuse-hardening.md)
 
-- Abuse suite in backend/test/abuse/ is a release gate: per-class rate limits, ceilings, authz matrix, Free→OpenRouter leak test, replay, enumeration timing, SSRF and upload corpora, fuzzing, cost bombs, abuse-score convergence. Canonical matrix row: 03 §3; bounds: 03 §7.
+- Abuse suite in backend/test/abuse/ is a release gate: per-class rate limits, ceilings, authz matrix, Bronze→OpenRouter leak test, replay, enumeration timing, SSRF and upload corpora, fuzzing, cost bombs, abuse-score convergence. Canonical matrix row: 03 §3; bounds: 03 §7.
 
 
 ## Device-only images (overrides earlier sections)

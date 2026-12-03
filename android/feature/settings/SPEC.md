@@ -158,7 +158,7 @@ The **Explain** step lists, as icon rows:
 | Language change | `AppLocales.set(pref)`. AppCompat recreates the activity. Server-localized content refreshes through `Accept-Language` on the next request. |
 | Text scale | Applied live through `LocalDensity` `fontScale × textScale` by `:app`. The slider snaps to 0.85 / 1.0 / 1.15 / 1.3. |
 | Export | `requestExport()`, then Pending (disabled for 24 h while pending). Push or row "Ready" opens the signed URL with `OpenUrl`. |
-| Retention (Free) | Shows "90 days" with a plan badge that opens `PlansRoute(source = "retention")`. Options are disabled. |
+| Retention (Bronze) | Shows "90 days" with a plan badge that opens `PlansRoute(source = "retention")`. Options are disabled. |
 | Maintenance | Auto-retry `ConfigRepository.refresh()` every 60 s while visible. Exits to the previous route when maintenance ends. |
 | Restricted | The ring counts down to `restrictedUntil`. At zero the profile refreshes and the screen returns to the previous route. |
 | Offline | Local settings still apply. Server-backed rows (retention, auto-fallback, sessions, export, delete) are disabled with the offline banner. |
@@ -213,10 +213,10 @@ Respects consent. Events: `settings_change{key}` (no values for sensitive keys),
 - [ ] Revoke the current session shows a confirm, then sign out. Revoke-all shows the dialog, then `revokeAll()` once.
 - [ ] Locale: `SetLocale(Bn)` calls `AppCompatDelegate.setApplicationLocales("bn-BD")`. Instrumented: the activity recreates in Bangla.
 - [ ] Export: Requesting → Pending, disabled while pending. Ready opens the URL.
-- [ ] Free retention is locked and links to Plans with `source = retention`.
+- [ ] Bronze retention is locked and links to Plans with `source = retention`.
 - [ ] System: Maintenance auto-retries every 60 s (fake clock). Restricted counts down and exits at zero. ForceUpdate back press finishes the activity.
 - [ ] Instrumented: `FLAG_SECURE` is set on Security and on the delete flow.
-- [ ] Screenshots: Settings (all sections), Security (lock on/off/unavailable, sessions), Privacy (Free, paid, export states), each delete step, each system screen, in light/dark × en/bn × font 1.0/2.0.
+- [ ] Screenshots: Settings (all sections), Security (lock on/off/unavailable, sessions), Privacy (Bronze, paid, export states), each delete step, each system screen, in light/dark × en/bn × font 1.0/2.0.
 - [ ] TalkBack: row semantics, delete step announcements, countdown announcements.
 
 ## Device-only images (overrides earlier sections)

@@ -33,7 +33,7 @@ ai.tthoron.feature.plans/
 fun NavGraphBuilder.plansScreen(navigator: AppNavigator)   // PlansRoute(source)
 ```
 
-- `Plan` must expose (owned by `:core:model`): `id, name, price: Money, period, monthlyCredits: Credits, dailyCredits: Credits?, tiers: Set<Tier>, entitlements` (concurrency, images per day, doc limits, agent cap, Weave max, devices, retention), `rank: Int`.
+- `Plan` must expose (owned by `:core:model`): `id, name, price: Money, period, monthlyCredits: Credits, dailyCredits: Credits?, tiers: Set<Tier>, entitlements` (text/image/video feature flags per the Bronze · Silver · Gold matrix, concurrency, images per day, video clips per day, doc limits, agent cap, Weave max, devices, retention), `rank: Int`.
 - `Subscription` must expose: `planId, status (Active|PastDue|Cancelled|Expired), currentPeriodEnd, cancelAtPeriodEnd, scheduledPlanId?, autoRenew: Boolean`.
 
 ## 4. State model
@@ -71,7 +71,7 @@ sealed interface PlansEffect { data class Navigate(val route: Any) : PlansEffect
 
 | From → To | Behavior |
 |-----------|----------|
-| Free → paid | `ChangeSummarySheet` (price, credits, renewal date), then `Navigate(CheckoutRoute(PaymentPurpose.Subscription, planId))` |
+| Bronze → Silver/Gold | `ChangeSummarySheet` (price, credits, renewal date), then `Navigate(CheckoutRoute(PaymentPurpose.Subscription, planId))` |
 | Paid → higher (upgrade) | The sheet shows the **proration preview**: `ProrationPreview` = (target − current price) × remaining days ÷ period days, rounded up to whole taka, labelled "about". Then Checkout. The intent amount from the server is authoritative, and the gateway page shows the final amount. If the server's amount differs from the preview by more than ৳1, Checkout shows the server value before Pay. |
 | Paid → lower (downgrade) | The sheet shows "Changes on ⟨period end⟩, credits until then unchanged". `BillingRepository.changePlan(planId)` schedules the change. No payment. |
 | **Cancel** | `CancelSheet` is **one** sheet with **plain copy**: what you keep (top-up credits, history), and when it ends. Two equal-weight buttons: "Keep plan" (ghost) and "Cancel at period end" (`danger` text). Then `BillingRepository.cancel()`. **No retention offers, no countdowns, no guilt copy.** |
@@ -87,16 +87,16 @@ sealed interface PlansEffect { data class Navigate(val route: Any) : PlansEffect
 - **Card content:**
   - Name (Title).
   - Price (Display, BDT, VAT-inclusive) and credits.
-  - `EntitlementGrid`: icon cells with a value, with a check-knot for included and a muted dash for excluded. Covers tiers (Lite/Standard/Frontier glyphs), concurrency, images, docs, agents, Weave, devices, and history.
+  - `EntitlementGrid`: icon cells with a value, with a check-knot for included and a muted dash for excluded. Leads with the three Notion feature rows (Text · Image · Video: Bronze ✓✗✗, Silver ✓✓✗, Gold ✓✓✓), then model tiers (Lite/Standard/Frontier glyphs), concurrency, images, docs, agents, Weave, devices, and history.
 - **The focused card's action button is the single accent element**, labelled "Upgrade" or "Choose". Downgrade is a brand button, and "Current" is a disabled label.
-- A subscription status row under the pager reads "Renews 12 Dec" / "Ends 12 Dec" / "Changes to Starter on 12 Dec" / "Payment due". The Cancel link is a ghost text button that is always visible on paid plans, never hidden.
+- A subscription status row under the pager reads "Renews 12 Dec" / "Ends 12 Dec" / "Changes to Silver on 12 Dec" / "Payment due". The Cancel link is a ghost text button that is always visible on paid plans, never hidden.
 
 ## 6. Interactions and states
 
 | Interaction / state | UI |
 |---------------------|----|
 | Swipe pager | Focus the plan. Page indicator knots below. Alternative: previous/next buttons and a list mode at font scale ≥ 1.5. |
-| Opened with `source=…` | The pager initially focuses the plan that unlocks the blocked feature (e.g., `source=model_frontier` → Pro). |
+| Opened with `source=…` | The pager initially focuses the plan that unlocks the blocked feature (e.g., `source=model_frontier` → Gold). |
 | Loading | Skeleton cards |
 | Offline | Cached plans with a stale caption. Actions are disabled with a banner. |
 | `PastDue` | Banner: "Payment due · Renew" → Checkout for the current plan |
@@ -113,7 +113,7 @@ sealed interface PlansEffect { data class Navigate(val route: Any) : PlansEffect
 
 ## 8. Accessibility and localization
 
-- Each card is a merged semantics group: "Pro, 1,449 taka per month, 18,000 credits, includes Frontier models, 4 parallel replies…". The grid is also readable cell by cell.
+- Each card is a merged semantics group: "Gold, 1,449 taka per month, 18,000 credits, includes Frontier models, 4 parallel replies…". The grid is also readable cell by cell.
 - The pager has a "Plan 2 of 3" announcement and custom actions for next and previous.
 - Prices and dates are localized (bn digits, lakh grouping, `d MMM` in the bn locale). Plan names come from the server, already localized via `Accept-Language`.
 
@@ -134,7 +134,7 @@ sealed interface PlansEffect { data class Navigate(val route: Any) : PlansEffect
 
 | Event | Properties |
 |-------|------------|
-| `paywall_view` | `source` (e.g., `you`, `model_frontier`, `image_limit`, `agent_cap`, `weave`, `low_credits`) |
+| `paywall_view` | `source` (e.g., `you`, `model_frontier`, `image_limit` (→ Silver), `video_locked` (→ Gold), `agent_cap`, `weave`, `low_credits`) |
 | `plan_focus` | `plan_id` |
 | `plan_change_start` | `kind`, `from`, `to`, `source` |
 | `plan_change_result` | `kind`, `result` |
@@ -150,8 +150,8 @@ sealed interface PlansEffect { data class Navigate(val route: Any) : PlansEffect
   - Downgrade gives `null`.
 - [ ] `EntitlementGridMapper` covers every entitlement and marks exclusions.
 - [ ] Action mapping: current gets `Current`, a higher rank gets `Upgrade`, a lower rank gets `Downgrade`, and the cancelled current plan gets `Resume`.
-- [ ] Free → Pro: the confirm navigates to `CheckoutRoute(Subscription, "pro")`. Downgrade calls `changePlan` and **does not** navigate to Checkout.
+- [ ] Bronze → Gold: the confirm navigates to `CheckoutRoute(Subscription, "gold")`. Downgrade calls `changePlan` and **does not** navigate to Checkout.
 - [ ] Cancel: one sheet, two equal-weight buttons, then `cancel()` called once. Snackbar plus status updated to "Ends ⟨date⟩".
 - [ ] `source=model_frontier` focuses the plan that includes Frontier.
-- [ ] Screenshots: Free user, Starter user, scheduled downgrade, past due, cancel sheet, change sheet with proration, offline, in light/dark × en/bn × font 1.0/2.0 (list mode at 2.0).
+- [ ] Screenshots: Bronze user, Silver user, scheduled downgrade, past due, cancel sheet, change sheet with proration, offline, in light/dark × en/bn × font 1.0/2.0 (list mode at 2.0).
 - [ ] TalkBack: card summaries and pager actions work. Cancel is reachable without swiping.

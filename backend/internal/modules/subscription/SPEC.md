@@ -16,7 +16,7 @@
 
 **Does NOT own:** plan definitions and prices (catalog), money movement (payment), credit arithmetic (credit), or entitlement computation (entitlement reads `Current`).
 
-**Free plan:** Free has **no row**. `Current()` synthesizes `{plan: "free", status: "active"}` when no `active|past_due` row exists.
+**Bronze tier:** Bronze has **no row**. `Current()` synthesizes `{plan: "bronze", status: "active"}` when no `active|past_due` row exists.
 
 ## 2. Files to create
 
@@ -59,9 +59,9 @@ type View struct{ PlanID string; Status Status; PeriodStart, PeriodEnd *time.Tim
 | `active` | `FulfilTx(sub_renew)` before period end | `active` | Insert **scheduled** period `[current_end, +30d)`. **No grant yet.** |
 | `active` | period end reached, scheduled period exists | `active` | Rollover: activate the period, plan grant expiring at the new end, `ScheduledPlanID` applied |
 | `active` | period end reached, none scheduled, `!CancelAtPeriodEnd` | `past_due` | `GraceUntil = end + 3d`. Plan credits expire naturally with their grant; top-ups remain. The tier is kept during grace. |
-| `active` | period end reached, `CancelAtPeriodEnd` | `expired` | Downgrade to Free |
+| `active` | period end reached, `CancelAtPeriodEnd` | `expired` | downgrade to Bronze |
 | `past_due` | `FulfilTx(sub_new / sub_renew)` | `active` | New period starts **now**, not backdated. Plan grant. |
-| `past_due` | `GraceUntil` passed | `expired` | Free entitlements |
+| `past_due` | `GraceUntil` passed | `expired` | Bronze entitlements |
 | `active` | Cancel | `active` (`CancelAtPeriodEnd=true`) | Cancel the gateway agreement (after commit) |
 | `active` (cancelling) | Resume | `active` (`CancelAtPeriodEnd=false`) | — |
 | `active` | `FulfilTx(sub_upgrade)` | `active` (plan changes immediately) | Proration grant (`plan` source, expires at current end) |
@@ -142,9 +142,9 @@ Renewal paid during grace starts a new period now.
 | Situation | Result |
 |-----------|--------|
 | Same plan | `noop` |
-| Higher price | `pay` with a quote: `ref_id = sub_upgrade:<plan>`. Free → paid is `sub_new:<plan>`. |
+| Higher price | `pay` with a quote: `ref_id = sub_upgrade:<plan>`. Bronze → Silver/Gold is `sub_new:<plan>`. |
 | Lower price | Set `ScheduledPlanID` and return `scheduled` |
-| Lower to Free | `CancelAtPeriodEnd = true` |
+| Lower to Bronze | `CancelAtPeriodEnd = true` |
 
 The app then calls `POST /v1/payments/intents {purpose: subscription, ref_id, gateway}`.
 
@@ -156,7 +156,7 @@ The app then calls `POST /v1/payments/intents {purpose: subscription, ref_id, ga
 
 **Ensure (daily allowance)** runs before `credit.Reserve` locks the wallet:
 1. **Fast path:** Redis `GET allow:<ws>:<yyyymmdd>` hit → return nil.
-2. **Eligibility:** `Current(ws).PlanID == "free"`, `p.RiskTier != "limited"`, and the user's phone is verified (BE-AB-01). If ineligible, set the Redis key with value `0` (so the check doesn't repeat) and return nil.
+2. **Eligibility:** `Current(ws).PlanID == "bronze"`, `p.RiskTier != "limited"`, and the user's phone is verified (BE-AB-01). If ineligible, set the Redis key with value `0` (so the check doesn't repeat) and return nil.
 3. Run `txm.WithTx(ctx /* detached */, credit.GrantTx(…))` with:
    ```go
    GrantRequest{
@@ -184,9 +184,9 @@ Redis down → skip the fast path. The DB grant is idempotent, so correctness ho
 | POST | `/v1/billing/subscription/resume` | AuthRequired | pay | IdemPostgres | 5 s | Critical |
 
 ```jsonc
-// GET → {"plan_id":"pro","status":"active","period_start":"…","period_end":"…","cancel_at_period_end":false,
+// GET → {"plan_id":"gold","status":"active","period_start":"…","period_end":"…","cancel_at_period_end":false,
 //        "scheduled_plan_id":null,"grace_until":null,"renewal":"manual","gateway":"bkash"}
-// POST change {"plan_id":"pro"} → {"action":"pay","quote":{"ref_id":"sub_upgrade:pro","amount_poisha":66700,
+// POST change {"plan_id":"gold"} → {"action":"pay","quote":{"ref_id":"sub_upgrade:pro","amount_poisha":66700,
 //        "vat_poisha":8700,"credits_mc":8250000,"period_end":"…"}}
 ```
 
@@ -265,7 +265,7 @@ Spans: `subscription.fulfil`, `subscription.rollover`, `subscription.ensure_allo
 - [ ] State machine table test: every row in §3, and illegal transitions are rejected.
 - [ ] Proration: start, middle, and last-second cases; waiver under the minimum; integer math has no float.
 - [ ] Renew paid early creates a scheduled period. Rollover at the end grants **once**: lazy path + job + concurrent `Current()` calls give a single grant.
-- [ ] `past_due` → payment → new period starts now. Grace elapsed → `expired`, and entitlements become Free within 2 s (invalidation).
+- [ ] `past_due` → payment → new period starts now. Grace elapsed → `expired`, and entitlements become Bronze within 2 s (invalidation).
 - [ ] Downgrade scheduled: the next quote and renewal use the lower plan, and the current period is unaffected.
 - [ ] Cancel then resume within the period restores renewal. Cancel calls the agreement cancel after commit.
 - [ ] Stale upgrade quote across a rollover is honored and logged.

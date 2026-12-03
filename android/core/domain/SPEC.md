@@ -90,7 +90,7 @@ enum class ImageVariant { Thumb, Display, Full }
 | `ObserveAppGateUseCase` | `(currentVersionCode: Int): Flow<AppGate>` | Combines config, authState, profile, and settings.onboardingDone (§4) |
 | `SignOutUseCase` | `(everywhere: Boolean): Outcome<Unit>` | `auth.signOut` then `LocalDataWiper.wipeAll()`. The wipe always runs, even if the network call fails. |
 | `ReportContentUseCase` | `(target, reason, note): Outcome<Unit>` | Note trimmed to ≤ 500 chars |
-| `ResolveDefaultLensUseCase` | `(mode: Mode): LensSelection` | Uses `settings.lastModelId` if it is allowed and available. Otherwise the first unlocked `Available` model supporting `mode`, by `sort` (Lite first for Free). |
+| `ResolveDefaultLensUseCase` | `(mode: Mode): LensSelection` | Uses `settings.lastModelId` if it is allowed and available. Otherwise the first unlocked `Available` model supporting `mode`, by `sort` (Lite first for Bronze). |
 
 ## 4. State model (domain aggregates)
 ```kotlin

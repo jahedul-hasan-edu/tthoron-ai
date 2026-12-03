@@ -99,7 +99,7 @@ They consume it through consumer interfaces, e.g. `auth/domain.IntegrityChecker{
 
 | Failure | Behavior |
 |---------|----------|
-| Google API 5xx or timeout | Return `ErrUnavailable`. The caller keeps the **last cached tier ≤ 24 h**, otherwise `standard`. Paid users are never locked out. Free-credit and OTP flows require `trusted` and therefore pause, with a retry hint. |
+| Google API 5xx or timeout | Return `ErrUnavailable`. The caller keeps the **last cached tier ≤ 24 h**, otherwise `standard`. Paid users are never locked out. Free-allowance and OTP flows require `trusted` and therefore pause, with a retry hint. |
 | Quota exhausted (429) | Same as unavailable, plus a P1 alert. The default daily quota must be raised before launch (01 §10 BE-AB-02). |
 | Hash mismatch, wrong cert, unrecognized app | `limited` + `abuse_flags`-style event via the caller (counted) |
 | Missing token (old app version, client failure) | `limited` for this action. Paid features continue. |

@@ -18,14 +18,14 @@
 
 | Actor | Goal | Primary defenses |
 |-------|------|------------------|
-| Free-tier farmer | Many accounts to collect free credits | Phone OTP (+880), one free grant per phone, device, and install. Integrity `trusted` required. Signup velocity per IP/ASN. |
-| Reseller / proxy scraper | Use our API as a cheap model proxy | Integrity bound to the session, bot score (§4.4), daily ceilings, Free tier limited to Hugging Face models, anomaly holds |
+| Bronze-tier farmer | Many accounts to collect free credits | Phone OTP (+880), one free grant per phone, device, and install. Integrity `trusted` required. Signup velocity per IP/ASN. |
+| Reseller / proxy scraper | Use our API as a cheap model proxy | Integrity bound to the session, bot score (§4.4), daily ceilings, Bronze tier limited to Hugging Face models, anomaly holds |
 | Credential stuffer / OTP pumper | Account takeover, SMS toll fraud | `auth-otp` limits, uniform 202, `+880` only, SMS spend alarm, attempt lockout |
 | Payment fraudster | Free credits via forged or replayed payments, chargebacks | Server-to-server verification only, snapshot pricing, unique gateway refs, ≤ 5 pending intents, chargeback hold |
 | Prompt-injector | Exfiltrate data or abuse tools | Untrusted-data wrapping, workspace-scoped retrieval, no side-effect tools, SSRF guard, step and budget caps |
 | Scraper / enumerator | Harvest IDs and content | 404-on-unauthorized, UUIDv7 + authz on every query, signed cursors, `search` class |
 | DoS bot | Exhaust capacity | Edge WAF, ingress limiter, priority shedding, strict timeouts, body caps |
-| Malicious uploader | Malware, decompression bombs, storage farming | Presigned size and type policy, sniffing, ClamAV, sandboxed extractor, quotas, Free 90-day retention |
+| Malicious uploader | Malware, decompression bombs, storage farming | Presigned size and type policy, sniffing, ClamAV, sandboxed extractor, quotas, Bronze 90-day retention |
 | Compromised admin / insider | Grant credits, refund, exfiltrate | Separate listener, VPN, SSO+MFA, RBAC, dual control, immutable audit, export rate limits |
 | Modified APK / emulator | Bypass client limits | All limits server-side. Integrity verdict sets the risk tier; untrusted devices get limited mode (no free credits). |
 | Account sharer | One paid plan used by many people | Device cap per plan, concurrency slots, IP churn and impossible-travel detection → step-up |
@@ -44,7 +44,7 @@ Legend:
 |----------|---------------|---------|-------------|-----------|-----|-----------|-------------|---------------------------|----------|
 | POST `/auth/otp/send` | SMS pumping, enumeration, flooding | None | Per phone 3 / 15 min and 10 / day · per device 5 / h · per IP 20 / h · per ASN 500 / h | SMS spend alarm per hour. Circuit breaker on vendor cost. | A | destination ≤ 254 chars; `+880` E.164 only; email RFC-validated, disposable domains blocked | Uniform 202, constant-time path | Over 3 phones per device per day → device flagged; ASN spike → edge challenge | SIM-farm attacks with real BD numbers |
 | POST `/auth/otp/verify` | Brute force | Challenge ID | 5 attempts per challenge, then locked · per IP 30 / min | — | — | code exactly 6 digits | Challenge is single-use | Over 3 locks per device per day → device cooldown 24 h | — |
-| POST `/auth/google` | Token replay, account farming | Google ID token (aud = server client ID, nonce) | auth: 30 / min per IP · 10 / min per device | Free grant only after phone verification | A | id_token ≤ 4 KB | Integrity token single-use, nonce single-use | New account rate per device and IP → no free grant | Bought aged Google accounts (phone still required for free credits) |
+| POST `/auth/google` | Token replay, account farming | Google ID token (aud = server client ID, nonce) | auth: 30 / min per IP · 10 / min per device | Bronze grant only after phone verification | A | id_token ≤ 4 KB | Integrity token single-use, nonce single-use | New account rate per device and IP → no free grant | Bought aged Google accounts (phone still required for free credits) |
 | POST `/auth/refresh` | Token theft, replay | Refresh token + device ID | 10 / min per device | — | R (≤ 1 per 24 h) | token ≤ 512 B | Rotation; reuse revokes the family + security alert | Reuse → revoke all sessions in the family | Theft before first reuse |
 | POST `/auth/logout` | — | Access token | write | — | — | — | Idempotent by nature | — | — |
 | POST `/auth/step-up/send` · `/verify` | OTP pumping, brute force | Access token | Same as `otp/send` and `otp/verify`, plus 5 / day per user | — | A on send | as above | Step-up token single-use, TTL 5 min, bound to the action | Repeated failures → `limited` risk + alert | — |
@@ -66,12 +66,12 @@ Legend:
 | Endpoint | Abuse vectors | Authn/z | Rate limits | Cost/quota | Int | Input caps | Idem | Anomaly → response | Residual |
 |----------|---------------|---------|-------------|-----------|-----|-----------|------|--------------------|----------|
 | GET `/conversations` | Enumeration, search DoS | Own workspace | read; `search` 20 / min if `q` is set | limit ≤ 50; signed cursor; trigram `statement_timeout` 500 ms | — | q 2–64 chars, ≤ 8 terms | — | — | — |
-| POST `/conversations` | Row farming | Own workspace | write; ≤ 500 / day per user | Free retention 90 days | — | title ≤ 120 chars | Idem | — | — |
+| POST `/conversations` | Row farming | Own workspace | write; ≤ 500 / day per user | Bronze retention 90 days | — | title ≤ 120 chars | Idem | — | — |
 | GET/PATCH/DELETE `/conversations/{id}`, PUT `/head` | IDOR | Owner | read / write | — | — | PATCH allowlist | — | 404 storm (over 50 / min) → bot score + | — |
 | GET `/conversations/{id}/messages` | Scraping | Owner | read | limit ≤ 50 | — | — | — | — | — |
-| **POST `/conversations/{id}/messages`** | Cost bombs, proxying, concurrency flood, jailbreaks | Owner; entitlement checks tier and upstream (Free = Hugging Face only) | `gen`: plan RPM (6 / 20 / 40) · IP 120 / min · concurrency 1 / 2 / 4 · daily ceiling (01 §6.5) | **Credits hold** fitted to balance; `max_output_tokens` capped; per-model max duration; upstream spend guard | R (session-bound) | content ≤ plan max input (8k / 32k / 128k tokens) and ≤ 400 KB; parts ≤ 10; attachments ≤ 10 owned and ready files | **Idem** (a replay reattaches to the same generation, never re-runs) | Bot score (§4.4) high → step-up, then limited mode; moderation strikes → restriction | Abuse inside paid limits (bounded by ceilings) |
+| **POST `/conversations/{id}/messages`** | Cost bombs, proxying, concurrency flood, jailbreaks | Owner; entitlement checks tier and upstream (Bronze = Hugging Face only) | `gen`: plan RPM (6 / 20 / 40) · IP 120 / min · concurrency 1 / 2 / 4 · daily ceiling (01 §6.5) | **Credits hold** fitted to balance; `max_output_tokens` capped; per-model max duration; upstream spend guard | R (session-bound) | content ≤ plan max input (8k / 32k / 128k tokens) and ≤ 400 KB; parts ≤ 10; attachments ≤ 10 owned and ready files | **Idem** (a replay reattaches to the same generation, never re-runs) | Bot score (§4.4) high → step-up, then limited mode; moderation strikes → restriction | Abuse inside paid limits (bounded by ceilings) |
 | POST `/messages/{id}/regenerate` | Same as messages | Owner | `gen` (counts against the same RPM, concurrency and ceilings) | Hold | R | model_id must be allowed | Idem | Over 10 regenerations of the same message per hour → reject | — |
-| POST `/compare` | N× cost | Owner; plan WeaveMax | `gen` × N slots (atomic) · Weave 10 / h per user | N holds; Free has no Weave | R | model_ids 2..3 distinct and allowed | Idem | — | — |
+| POST `/compare` | N× cost | Owner; plan WeaveMax | `gen` × N slots (atomic) · Weave 10 / h per user | N holds; Bronze has no Weave | R | model_ids 2..3 distinct and allowed | Idem | — | — |
 | POST `/compare/{id}/keep`, `/messages/{id}/feedback` | Spam | Owner | write; feedback 1 per message | — | — | reason ≤ 500 chars | — | — | — |
 | GET `/generations/{id}` | ID probing | Owner | read | — | — | — | — | — | — |
 | GET `/generations/{id}/stream` | Stream-hold DoS, reattach storms | Owner | `stream`: 30 reattaches / min · ≤ 2 concurrent per generation · ≤ 6 open SSE per user · ≤ 50 per IP | Max SSE life = model max duration + 2 min; idle with no client heartbeat 45 s → close | — | Last-Event-ID numeric | — | Over 3 reattaches in 10 s on one generation → 429 | — |
@@ -81,13 +81,13 @@ Legend:
 
 | Endpoint | Abuse vectors | Authn/z | Rate limits | Cost/quota | Int | Input caps | Idem | Anomaly → response | Residual |
 |----------|---------------|---------|-------------|-----------|-----|-----------|------|--------------------|----------|
-| POST `/images/generations` | Cost, NSFW/CSAM | Owner; Free = Hugging Face image model only | `gen` + images/day ceiling (2 / 60 / 200) + concurrency | Hold n × rate; job queue bounded per user (≤ 4 queued) | R | prompt ≤ 2,000 chars; n ≤ 4; size in allowlist; source_image_id must be owned | Idem | Prompt blocks → strike ladder; zero-tolerance → suspend + preserve evidence | Classifier false negatives |
+| POST `/images/generations` | Cost, NSFW/CSAM | Owner; Silver+ only (Bronze → `plan.feature_not_included`) | `gen` + images/day ceiling (0 / 60 / 200) + concurrency | Hold n × rate; job queue bounded per user (≤ 4 queued) | R | prompt ≤ 2,000 chars; n ≤ 4; size in allowlist; source_image_id must be owned | Idem | Prompt blocks → strike ladder; zero-tolerance → suspend + preserve evidence | Classifier false negatives |
 | GET/DELETE `/images*` | URL scraping | Owner | read / write | Signed URLs, TTL 15 min, bound to the object | — | — | — | — | Leaked URL usable until TTL |
-| POST `/files/uploads` | Storage farming, malware, bombs | Owner | `upload` (Free 5 / h, paid 30 / h) + uploads/day ceiling + plan bytes per day | Presigned PUT: exact content-length-range, mime, expiry 10 min; pending uploads ≤ 5 per user | — | name ≤ 255 chars; mime in allowlist; size ≤ plan cap; sha256 required | Idem | Over 3 rejected files per day → upload disabled 24 h | — |
+| POST `/files/uploads` | Storage farming, malware, bombs | Owner | `upload` (Bronze 5 / h, paid 30 / h) + uploads/day ceiling + plan bytes per day | Presigned PUT: exact content-length-range, mime, expiry 10 min; pending uploads ≤ 5 per user | — | name ≤ 255 chars; mime in allowlist; size ≤ plan cap; sha256 required | Idem | Over 3 rejected files per day → upload disabled 24 h | — |
 | POST `/files/{id}/complete` | Scan amplification | Owner | upload | Object must match the declared size and sha256, else rejected; scan ≤ 60 s; extractor CPU/memory/time sandbox; pages ≤ plan cap | — | — | Idempotent (status machine) | — | Zero-day files that pass ClamAV |
 | GET/DELETE `/files*` | Enumeration | Owner | read / write | limit ≤ 50 | — | — | — | — | — |
 | GET/POST `/agents`, PATCH/DELETE `/agents/{id}` | Agent spam, instruction stuffing | Owner | write; ≤ 30 creates per day | Plan agent cap | — | instructions ≤ 8k chars; starters ≤ 6 × 200 chars; tools from allowlist; knowledge files ≤ 20 owned | POST Idem; PATCH If-Match | — | — |
-| POST `/agents/{id}/preview` | Free tool runs | Owner | `gen` (counts as generation) | Hold + run budget | R | — | Idem | — | — |
+| POST `/agents/{id}/preview` | Unmetered tool runs | Owner | `gen` (counts as generation) | Hold + run budget | R | — | Idem | — | — |
 | POST `/agents/{id}/publish` | Version spam | Owner | 20 / day | — | — | — | Idem | Public listing requires review (Phase 3) | — |
 | GET `/agent-tools` | — | Access token | read | — | — | — | — | — | — |
 | **Agent tool runs** (inside generation) | SSRF, exfiltration, cost loops | Workspace scope | steps ≤ 8, parallel ≤ 3, step 20 s, run 120 s | Credit budget 3× estimate; web_search ≤ 5 per run, charged; url_fetch ≤ 5 per run, 2 MB, 10 s, egress proxy | — | — | — | Loop detection (same tool and args 3×) → stop | Injection that stays within allowed tools |
@@ -132,24 +132,24 @@ Legend:
 |-------|-------|-----|------|
 | OpenRouter daily USD | `OPENROUTER_DAILY_BUDGET_USD` | Alert | Paid users fall back to cheaper models; Frontier paused |
 | OpenRouter credit balance | Below 3 days of average spend | Alert + finance page | Maintenance level L2 for paid |
-| Hugging Face monthly USD | `HF_MONTHLY_BUDGET_USD` | Alert | Free generation queued and throttled to 50% |
+| Hugging Face monthly USD | `HF_MONTHLY_BUDGET_USD` | Alert | Bronze generation queued and throttled to 50% |
 | Per-user daily | 01 §6.5 ceilings | Nudge | `plan.limit_exceeded` |
 | Per-user anomaly | Spend > 5× own 14-day median **and** > 3σ | — | Credits hold for review + step-up |
 
-**Free tier = Hugging Face only.** This is enforced three times:
+**Bronze tier = Hugging Face only.** This is enforced three times:
 1. Entitlement rejects OpenRouter models.
-2. The router refuses OpenRouter for the Free class.
+2. The router refuses OpenRouter for the Bronze class.
 3. Fallback never crosses upstreams.
 
-A test asserts that zero Free requests ever reach OpenRouter.
+A test asserts that zero Bronze requests ever reach OpenRouter, except the D-11 pay-as-you-go path funded by top-up credits.
 
 ### 4.2 Velocity rules
 - Signups: ≤ 3 per device per 30 days; ≤ 20 per IP per day; ≤ 200 per ASN per hour (above that, an edge challenge).
-- Free grants: one per phone, per device (integrity device recall if available, otherwise install ID), and per payment instrument.
+- Bronze grants: one per phone, per device (integrity device recall if available, otherwise install ID), and per payment instrument.
 - Payment instruments: ≤ 3 accounts per instrument.
 
 ### 4.3 Reputation
-- IP and ASN reputation: datacenter, hosting, and VPN ASNs get the Free tier disabled; paid users are allowed but count +20 toward the abuse score.
+- IP and ASN reputation: datacenter, hosting, and VPN ASNs get the Bronze tier disabled; paid users are allowed but count +20 toward the abuse score.
 - Device reputation comes from the integrity verdict (`trusted`, `standard`, `limited`).
 
 ### 4.4 Abuse score (per user, 0–100, decays 10 points per day)
@@ -175,7 +175,7 @@ A test asserts that zero Free requests ever reach OpenRouter.
 The score is computed in the guard (Redis hash per user, updated asynchronously) and read in the same Lua round trip.
 
 ### 4.5 Bot and automation detection
-A non-app client is one without integrity, with an unknown header order, or without app headers. It is never served on the Free tier, and on paid tiers it receives the score penalties above.
+A non-app client is one without integrity, with an unknown header order, or without app headers. It is never served on the Bronze tier, and on paid tiers it receives the score penalties above.
 
 **Request signing stance:** we do **not** use HMAC request signing with a key embedded in the APK. Any key in the APK is extractable. Trust comes from Play Integrity bound to the session plus server-side limits.
 
@@ -264,7 +264,7 @@ Location: `backend/test/abuse/`. It runs in CI against staging nightly and befor
 - **Rate limits:** a k6 scenario per rate class asserts a 429 exactly at the limit, plus correct `Retry-After` and `RateLimit` headers.
 - **Ceilings:** daily ceilings, concurrency, atomic Weave slots.
 - **Authz matrix:** every endpoint × role × foreign tenant returns 404.
-- **Free→OpenRouter leak test:** zero Free requests reach the OpenRouter fake.
+- **Bronze→OpenRouter leak test:** zero Bronze requests without a top-up balance (D-11) reach the OpenRouter fake.
 - **Replay:** same Idempotency-Key with a different body → 409; replayed gen POST → reattach, single charge; webhook duplicates; integrity token reuse.
 - **Enumeration timing:** OTP/promo/invite responses are indistinguishable (p95 delta < 30 ms).
 - **SSRF corpus:** private IPs, DNS rebinding, redirects, IPv6-mapped addresses, metadata IPs.
@@ -277,7 +277,7 @@ Location: `backend/test/abuse/`. It runs in CI against staging nightly and befor
 
 | Endpoint | Abuse vector | Controls |
 |---|---|---|
-| `POST /conversations/{id}/messages` (multipart) | Large bodies, decompression bombs, polyglot files, image flooding | 6 MB route-only body cap; ≤3 images at ≤1.5 MB each; magic-byte allowlist; header dimension check before decode (≤2048², ≤4.2 MP); in-memory decode with a 2 s timeout; image inputs count toward the daily image-input ceiling (Free 10, Starter 60, Pro 200; tune from data); moderation runs before the upstream call |
+| `POST /conversations/{id}/messages` (multipart) | Large bodies, decompression bombs, polyglot files, image flooding | 6 MB route-only body cap; ≤3 images at ≤1.5 MB each; magic-byte allowlist; header dimension check before decode (≤2048², ≤4.2 MP); in-memory decode with a 2 s timeout; image inputs count toward the daily image-input ceiling (Bronze 10, Silver 60, Gold 200; tune from data); moderation runs before the upstream call |
 | `reattach_images` | Swapping in a different image to get past moderation | sha256 must match the stored placeholder, otherwise 400 `image_mismatch` plus an abuse-score signal; reattached images are moderated again |
 | `GET /images/{id}/content` | Token replay, scraping, enumeration | Single-use token (`GETDEL`), owner check, 10-minute TTL, 404 for any failure, `read` rate class; repeated invalid tokens raise the abuse score |
 | Generated-image buffer | Redis memory exhaustion | 8 MB maximum per image, ≤4 undelivered buffers per user, global buffer budget alarm, TTL eviction |

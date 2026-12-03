@@ -185,7 +185,7 @@ sealed interface ImageViewerEffect { data class CreateDocument(val fileName: Str
 | Loading history | `KStitchSkeleton` grid (shown only after > 150 ms) |
 | Offline | Offline `KBanner`. Generate is disabled; image jobs are **not** queued in the outbox. Cached thumbnails still show. |
 | `credits.insufficient` | `InsufficientCreditsSheet` (top up / upgrade / cheaper lens). Prompt and settings are preserved. |
-| `plan.limit_exceeded` (Free 2/day, HD) | `UpgradeSheet(reason = ImagesPerDay)` |
+| `plan.limit_exceeded` (Bronze: images not included; Silver: HD) | `UpgradeSheet(reason = ImagesPerDay)` |
 | `plan.model_not_allowed` | The lens shows a lock and tapping it opens `UpgradeSheet` |
 | `moderation.blocked` | The job row becomes a blocked card (shield + ≤ 6 words + policy link). Reject haptic. The prompt stays editable. |
 | `rate_limited` | `KCooldownRing` on Generate for `Retry-After` |

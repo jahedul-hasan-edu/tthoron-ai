@@ -10,11 +10,11 @@
   | Upstream | Base URL | Serves | Model id |
   |----------|----------|--------|----------|
   | `openrouter` | `https://openrouter.ai/api/v1` | **Paid tiers**: GPT, Claude, Gemini, and premium open models | OpenRouter slug (`anthropic/…`, `openai/…`) |
-  | `huggingface` | `https://router.huggingface.co/v1` (HF Inference Providers, HF token). Scale-up option: dedicated Inference Endpoints. | **Free tier** (open-source models), plus embeddings, the moderation classifier, and Free image generation | HF repo id |
+  | `huggingface` | `https://router.huggingface.co/v1` (HF Inference Providers, HF token). Scale-up option: dedicated Inference Endpoints. | **Bronze tier** (open-source models), plus embeddings, the moderation classifier, (Bronze has no image generation) | HF repo id |
 
 - **Routing rule:** catalog `models.upstream` ∈ {`openrouter`, `huggingface`}.
-  - **Free traffic is never routed to OpenRouter.** This is a cost guard, enforced again here after entitlement.
-  - Free fallback stays within HF models. Paid fallback stays within OpenRouter (OpenRouter `models` fallback list plus our breaker).
+  - **Bronze traffic is never routed to OpenRouter.** This is a cost guard, enforced again here after entitlement.
+  - Bronze fallback stays within HF models. Paid fallback stays within OpenRouter (OpenRouter `models` fallback list plus our breaker).
   - Paid plans may use HF models if the catalog allows it.
 - Translation to and from `pkg/llm` (one table, since both upstreams are OpenAI-compatible).
 - Key pool per upstream (optional, for rate headroom), with 429 / `Retry-After` cooldowns.
@@ -87,7 +87,7 @@ type ProviderError struct{ Provider, Model string; Status int; Kind ErrKind; Ret
 | `normal` | < 80% | — |
 | `alert` | ≥ 80% | Alert once per day |
 | `cut` (openrouter) | ≥ 100% | Paid traffic falls back to HF models where the catalog allows, otherwise `overloaded` |
-| `cut` (huggingface) | ≥ 100% of the monthly budget | Free traffic gets `overloaded` with the "busy" UX. **Never** falls back to OpenRouter. |
+| `cut` (huggingface) | ≥ 100% of the monthly budget | Bronze traffic gets `overloaded` with the "busy" UX. **Never** falls back to OpenRouter. |
 
 **Budgets:** OpenRouter has a **daily** USD budget (day boundary 00:00 Asia/Dhaka). Hugging Face has a **monthly** USD budget. The `balance.go` poller also alerts when the OpenRouter credit balance falls below `OPENROUTER_MIN_BALANCE_USD`. Top up before it reaches zero.
 
@@ -239,7 +239,7 @@ No tables. Spend counters live in Redis as `spend:{provider}:{YYYY-MM-DD}` (`INC
 
 - [ ] Each adapter replays `testdata/` fixtures, covering: plain text, multi-tool calls, reasoning, usage with caching, content filter, malformed line, mid-stream error, 60 s stall. The normalized `llm.Event` sequences are golden-tested.
 - [ ] Usage normalization is correct for both upstreams (cached and reasoning cases included). The OpenRouter-reported cost is preferred when present.
-- [ ] **A Free-priority request can never reach the `openrouter` adapter.** This holds even when the request's `ModelID` points at an OpenRouter model and even under fallback. The request is rejected with `plan.model_not_allowed`.
+- [ ] **A Bronze-priority request can never reach the `openrouter` adapter.** This holds even when the request's `ModelID` points at an OpenRouter model and even under fallback. The request is rejected with `plan.model_not_allowed`.
 - [ ] An HF cold-start 503 backs off and retries before the first token. When the budget is exhausted, the request returns `overloaded`.
 - [ ] `retryStream` retries only before the first content event. After a delta, an injected error surfaces with no retry.
 - [ ] Fallback respects tier, capabilities, `AllowedTiers`, breaker state, and depth 2. `RouteInfo.FallbackFrom` is set.
@@ -266,5 +266,5 @@ No tables. Spend counters live in Redis as `spend:{provider}:{YYYY-MM-DD}` (`INC
 
 ## Abuse hardening (from docs/specs/03-abuse-hardening.md)
 
-- OpenRouter credit-balance guard (< 3 days of average spend → L2 for paid); HF monthly budget 100% → Free throttled to 50%; per-user anomaly hold (> 5× own 14-day median and > 3σ); test asserts zero Free requests reach OpenRouter. Canonical matrix row: 03 §3; bounds: 03 §7.
+- OpenRouter credit-balance guard (< 3 days of average spend → L2 for paid); HF monthly budget 100% → Bronze throttled to 50%; per-user anomaly hold (> 5× own 14-day median and > 3σ); test asserts zero Bronze requests reach OpenRouter. Canonical matrix row: 03 §3; bounds: 03 §7.
 

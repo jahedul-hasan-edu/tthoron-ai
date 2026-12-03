@@ -8,7 +8,7 @@
 - **Wallet**:
   - Balance, and a bucketed **Credit Stitch Meter** with expiry knots.
   - Ledger (paged).
-  - Top-up packs.
+  - Top-up packs, plus a custom amount (minimum purchase **৳5**).
   - Pending-payment banner.
   - Receipts and invoices, with PDF via signed URL.
 - **Checkout**:
@@ -88,7 +88,7 @@ interface BillingRepository {                                       // + README 
 @Immutable data class MeterSegment(val bucket: BucketKind /* Daily, Plan, Promo, TopUp */, val amount: Credits, val fraction: Float,
                                    val expiresAt: Instant?, val expiringSoon: Boolean /* ≤ 7 days */)
 // ledger: Flow<PagingData<LedgerRowUi>>, receipts: Flow<PagingData<ReceiptRowUi>> exposed separately, cachedIn(viewModelScope)
-sealed interface WalletIntent { data object Refresh : WalletIntent; data object OpenTopUp : WalletIntent; data class PackSelected(val productId: String) : WalletIntent
+sealed interface WalletIntent { data object Refresh : WalletIntent; data object OpenTopUp : WalletIntent; data class PackSelected(val productId: String) : WalletIntent; data class CustomAmountEntered(val taka: Int) : WalletIntent /* ≥ 5, whole taka */
     data class SectionSelected(val section: WalletSection) : WalletIntent; data class LedgerTapped(val entryId: String) : WalletIntent
     data class ReceiptTapped(val invoiceId: String) : WalletIntent; data class PendingTapped(val intentId: String) : WalletIntent
     data object OpenPlans : WalletIntent }
@@ -151,7 +151,7 @@ PaymentResult.Verifying: poll BillingRepository.intent(id) on PollSchedule = [1,
   - `PendingBanner` (`KBanner`) when there are pending payments.
   - **"Top up" is the single accent primary.** "Plans" is a brand button.
   - `KSegmented` switches Ledger / Receipts. `LedgerRow` shows a kind icon (grant, debit, refund, expire, adjust, reversal), a short label, a signed amount (+ in `success`, − in `ink`), and a time.
-- **TopUpSheet:** `PackCard`s showing credits in Title type and the BDT price, with a bonus % badge (`brandSurface`). VAT-inclusive.
+- **TopUpSheet:** `PackCard`s showing credits in Title type and the BDT price, with a bonus % badge (`brandSurface`). VAT-inclusive. Below the packs, a **custom amount** field (numeric, whole taka) shows the credits it buys (10 per ৳1) and any gateway fee; amounts under ৳5 disable Pay with the inline error "Minimum top-up is ৳5".
 - **Checkout:**
   - `OrderSummaryCard` (`surface`): item, period or credits, price, **VAT line**, total.
   - `MethodTile` grid (bKash · Nagad · Card/Other), with a logo only where merchant brand guidelines allow it, otherwise a glyph and name. The selected tile gets a `brand` outline plus a check knot.
@@ -224,6 +224,7 @@ PaymentResult.Verifying: poll BillingRepository.intent(id) on PollSchedule = [1,
 | `wallet_view` | `low`, `pending_count` |
 | `topup_sheet_view` | — |
 | `pack_select` | `product_id` |
+| `custom_amount_select` | `amount_bucket` (5–49, 50–99, 100+) |
 | `checkout_start` | `purpose`, `gateway` |
 | `checkout_success` / `checkout_fail` / `checkout_pending` | `purpose`, `gateway`, `elapsed_bucket` |
 | `invoice_open` | — |

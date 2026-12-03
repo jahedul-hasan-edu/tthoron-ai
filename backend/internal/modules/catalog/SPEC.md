@@ -149,7 +149,7 @@ The `ModelDTO` fields are: `id`, `name`, `family`, `tier`, `modes`, `capabilitie
   - `speed smallint`, `quality smallint`, `max_duration_s int default 600`.
   - `provider_model_id` holds the **OpenRouter slug** or the **HF repo id**.
   - The `capabilities` jsonb holds `Capabilities`, plus `open_source bool`, which the app shows as the "Open-source" badge.
-- **Upstream rule:** models with `upstream='huggingface'` serve the Free tier (tier Lite). OpenRouter models are paid-only. `Plan.entitlements.upstreams` lists which upstreams a plan may use. Free = `['huggingface']`.
+- **Upstream rule:** models with `upstream='huggingface'` serve the Bronze tier (tier Lite). OpenRouter models are paid-only. `Plan.entitlements.upstreams` lists which upstreams a plan may use. Bronze = `['huggingface']`.
 - **`catalog.sync` job** (daily, maintenance queue):
   - Pulls OpenRouter's model list and USD prices into `model_sync_pending`. An admin approves before anything is enabled or repriced (dual approval for pricing).
   - HF models are added manually, with an explicit cost basis: billed usage per token, or `endpoint_hourly_usd ÷ expected_tokens_per_hour`.

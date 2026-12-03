@@ -73,7 +73,7 @@ func (s Set) AllowsAgentTier(tier string) error
 func (s Set) AllowsImage(hd bool) error
 
 // Consumer ports (wired in internal/app with thin adapters; primitives only)
-type PlanResolver interface{ ActivePlanID(ctx context.Context, workspaceID uuid.UUID) (string, error) } // adapter over subscription.Service.Current; "free" when none
+type PlanResolver interface{ ActivePlanID(ctx context.Context, workspaceID uuid.UUID) (string, error) } // adapter over subscription.Service.Current; "bronze" when none
 type PlanSource   interface{ Plan(ctx context.Context, id string) (catalog.Plan, error) }                 // catalog (entitlement → catalog edge)
 type StrikeSource interface{ Restriction(ctx context.Context, userID uuid.UUID) (until time.Time, level int, err error) } // adapter over moderation
 type TopupBalance interface{ TopupMC(ctx context.Context, workspaceID uuid.UUID) (credits.MC, error) }  // adapter over credit.Wallet buckets
@@ -87,18 +87,18 @@ func (g *GuardLimits) Limits(ctx context.Context, p principal.Principal) (guard.
 
 ## 5. Use-cases
 **For(p)**: cache lookup on key `(p.WorkspaceID, p.UserID, p.RiskTier)`. On a miss, singleflight runs `Compute`:
-1. `planID = PlanResolver.ActivePlanID(ws)` → `PlanSource.Plan(planID).Entitlements` → base `Set`. `Paid = planID != "free"`.
+1. `planID = PlanResolver.ActivePlanID(ws)` → `PlanSource.Plan(planID).Entitlements` → base `Set`. `Paid = planID != "bronze"`.
 2. Apply **overrides**: workspace scope, then user scope. Unexpired only, replaced key by key.
 3. Apply **risk tier** (`p.RiskTier`):
    - `limited` → `FreeAllowanceEligible=false`, `GenRPM = ceil(GenRPM/2)`.
-   - On Free: `ImagesPerDay=0`, `UploadsPerHour=min(UploadsPerHour,2)` (BE-AB-01/02).
-   - `standard` / `trusted` → `FreeAllowanceEligible = (plan=="free" && tier=="trusted")`.
+   - On Bronze: `ImagesPerDay=0`, `UploadsPerHour=min(UploadsPerHour,2)` (BE-AB-01/02).
+   - `standard` / `trusted` → `FreeAllowanceEligible = (plan=="bronze" && tier=="trusted")`.
 4. Apply **strikes**: `StrikeSource.Restriction`. If `until > now` (00 §8 ladder):
    - `Restricted=true`, `RestrictedUntil=until`, `Tiers=TierLite`, `ImagesPerDay=0`, `WeaveMax=0`, `AgentTiers=TierLite`.
    - `level ≥ 3` (suspension) is enforced by `user.status`, not here.
-4b. Apply **payment holds**: if `PaymentHolds.Active(ws)` (an uncleared chargeback hold), paid features are restricted: entitlements fall back to the Free plan's values (top-up D-11 unlock disabled) until an admin clears the hold (BE-AB-07). Invalidation: payment publishes `entitlement` / `ws:{id}` when a hold is created or cleared.
-5. **D-11** (flag `free_topup_unlocks_standard`, default on): if `plan=="free"` and `TopupMC > 0`, then `Tiers |= TierStandard` (never Frontier) and `Upstreams |= openrouter`. Pay-as-you-go top-up credits fund the OpenRouter cost. This D-11 path is the only way Free traffic can reach OpenRouter.
-6. **Upstreams:** `Set.Upstreams` comes from `plan.entitlements.upstreams` (Free = `{huggingface}`). `AllowsModel(m)` requires `m.Upstream ∈ Upstreams`, in addition to the tier check. The gateway enforces it again.
+4b. Apply **payment holds**: if `PaymentHolds.Active(ws)` (an uncleared chargeback hold), paid features are restricted: entitlements fall back to the Bronze tier's values (top-up D-11 unlock disabled) until an admin clears the hold (BE-AB-07). Invalidation: payment publishes `entitlement` / `ws:{id}` when a hold is created or cleared.
+5. **D-11** (flag `free_topup_unlocks_standard`, default on): if `plan=="bronze"` and `TopupMC > 0`, then `Tiers |= TierStandard` (never Frontier) and `Upstreams |= openrouter`. Pay-as-you-go top-up credits fund the OpenRouter cost. This D-11 path is the only way Bronze traffic can reach OpenRouter.
+6. **Upstreams:** `Set.Upstreams` comes from `plan.entitlements.upstreams` (Bronze = `{huggingface}`). `AllowsModel(m)` requires `m.Upstream ∈ Upstreams`, in addition to the tier check. The gateway enforces it again.
 6. Clamp `-1` values to `ENT_HARD_CAP_*`.
 
 **DeviceCap(userID):**
@@ -144,11 +144,11 @@ N/A. Expiry is evaluated at read time, and cached Sets expire within TTL.
   | `*` | Flush all | catalog (plan entitlement edit) |
 
 - On a miss, the dependent reads (plan, overrides, strikes, top-up) run **in parallel** via `errgroup`. Budget < 8 ms p95.
-- If a source errors on a miss, fall back to the previous cached value when one exists (stale-if-error up to 5 min). Otherwise return a conservative **Free+limited** `Set` and increment `entitlement_degraded_total`. Never fail open to paid limits.
+- If a source errors on a miss, fall back to the previous cached value when one exists (stale-if-error up to 5 min). Otherwise return a conservative **Bronze+limited** `Set` and increment `entitlement_degraded_total`. Never fail open to paid limits.
 
 ## 10. Security & abuse
 - Enforces BE-AB-01/02/03/04 limits as data. Strike restrictions apply within ≤ 1 s, via pub/sub.
-- Degraded mode fails **closed** (Free+limited).
+- Degraded mode fails **closed** (Bronze+limited).
 - Overrides need an admin permission (`entitlements:write`), a reason, and an audit entry. Override values are validated against the schema with min/max bounds.
 
 ## 11. Config
@@ -170,11 +170,11 @@ N/A. Expiry is evaluated at read time, and cached Sets expire within TTL.
 
 ## 13. Tests & acceptance checklist
 - [ ] `Compute` table tests cover every plan × risk tier × strike × override × D-11 combination, with golden outputs.
-- [ ] Free + `limited` → `FreeAllowanceEligible=false`, `ImagesPerDay=0`, halved RPM.
+- [ ] Bronze + `limited` → `FreeAllowanceEligible=false`, `ImagesPerDay=0`, halved RPM.
 - [ ] Active strike → `AllowsTier("standard")` returns `plan.model_not_allowed`.
-- [ ] Free + top-up > 0 → `AllowsTier("standard")` OK and `AllowsTier("frontier")` fails.
+- [ ] Bronze + top-up > 0 → `AllowsTier("standard")` OK and `AllowsTier("frontier")` fails.
 - [ ] A `-1` value in plan jsonb is clamped to the hard cap. An unknown jsonb key fails plan load.
 - [ ] The cache hit benchmark shows 0 allocs/op. 1,000 concurrent misses for one key → 1 compute (singleflight).
 - [ ] Publishing `ws:{id}` on instance A drops the cache on instance B within 1 s.
-- [ ] When the plan source errors with no cache → Free+limited Set returned and the degraded metric is incremented.
+- [ ] When the plan source errors with no cache → Bronze+limited Set returned and the degraded metric is incremented.
 - [ ] `GuardLimits.Limits` maps paid/free to the correct guard priority class.
