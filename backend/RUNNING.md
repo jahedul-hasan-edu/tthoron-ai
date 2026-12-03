@@ -1,0 +1,74 @@
+# Running the backend (Core MVP)
+
+Go API (Gin + pgx/GORM) for the Core MVP slice: OTP sign-in, catalog (Bronze · Silver · Gold),
+credit wallet (holds → settle → ledger), BDT top-ups (৳5 minimum) and subscriptions via a test
+gateway, streaming chat (SSE) with health guardrails, and usage summaries.
+
+## Quick start (Windows, no Docker)
+
+```powershell
+cd backend
+go run ./cmd/keygen            # paste the two lines into .env (see .env keys below)
+go run ./cmd/migrate up        # schema + seed (plans, models, prices, top-up packs)
+go run ./cmd/api               # http://localhost:8080
+```
+
+Local Postgres used in development is a portable PostgreSQL 17 in `backend/.tools/pgsql`
+(gitignored), data in `backend/.pgdata` (gitignored), on port **5433**:
+
+```powershell
+.\.tools\pgsql\bin\pg_ctl.exe -D .\.pgdata -l .tools\pg.log -o "-p 5433 -c listen_addresses=localhost" start
+.\.tools\pgsql\bin\pg_ctl.exe -D .\.pgdata stop
+```
+
+With a working Docker (Linux containers), `docker compose -f docker-compose.dev.yml up -d` gives
+Postgres on 5433 and Redis on 6380 instead.
+
+## `.env` keys
+
+| Key | Required | Notes |
+|-----|----------|-------|
+| `APP_ENV` | yes | `local` enables dev OTP codes in responses and the fake payment gateway |
+| `DB_DSN` | yes | Any PostgreSQL ≥ 14 URL |
+| `DB_POOLER_MODE` | no | `none` \| `session` \| `transaction`. Inferred: port 6543 → `transaction`, else `none` |
+| `DB_MIGRATOR_DSN` | no | Migrations connection; defaults to `DB_DSN` |
+| `REDIS_URL` | prod | Empty in local → in-memory store (single instance only). Required outside local/dev |
+| `JWT_ED25519_SEED`, `OTP_PEPPER` | yes | From `go run ./cmd/keygen` |
+| `OPENROUTER_API_KEY`, `HF_TOKEN` | no | Empty → that upstream is served by the fake provider (`provider: "fake"`) |
+| `WEB_ORIGINS`, `WEB_URL`, `PUBLIC_URL` | no | CORS allowlist, checkout return URL, API public URL |
+
+## Moving the database (Supabase or any cloud Postgres)
+
+Only `DB_DSN` (and optionally `DB_MIGRATOR_DSN`) changes. Nothing in the code is host-specific:
+all SQL is schema-qualified (`app.*`), the only extensions are `citext` and `pg_trgm` (available
+on Supabase, RDS, Cloud SQL, Azure, Neon), and the Supabase hardening migration is a no-op elsewhere.
+
+| Host | API (`DB_DSN`) | Migrations (`DB_MIGRATOR_DSN`) |
+|------|----------------|--------------------------------|
+| Supabase | Direct `db.<ref>.supabase.co:5432` (IPv6) **or** session pooler `aws-0-<region>.pooler.supabase.com:5432` | Same as API (port 5432) |
+| Supabase, serverless/many instances | Transaction pooler `…pooler.supabase.com:6543` (auto `transaction` mode: no prepared statements) | Still use port **5432** |
+| RDS / Cloud SQL / Azure / Neon / self-hosted | Direct URL with `sslmode=require` | Same |
+
+Why: the API is a long-lived server with a small pool (6 conns), so a direct or **session**
+connection (5432) is best — it keeps the pgx statement cache. Use **6543** (transaction mode) only
+when many instances would exhaust `max_connections`. Behind a pooler, `statement_timeout` /
+`lock_timeout` are not sent in the startup packet; set them with `ALTER ROLE … SET`.
+
+> The Supabase host given for dev (`db.omqrepfgtlqzddttazlf.supabase.co`) did not resolve in DNS
+> on 2026-12-04 — the project is likely paused or the ref is wrong. Unpause it, then set
+> `DB_DSN=postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres?sslmode=require`
+> and run `go run ./cmd/migrate up`.
+
+## What is real vs. stubbed
+
+| Area | Status |
+|------|--------|
+| Auth | Email/phone OTP, EdDSA JWT (15 min), rotating refresh with reuse detection. Dev delivery returns `dev_code`; SMS/email adapters, Google Sign-In, Play Integrity: later |
+| Credits | Full hold → settle → ledger with consumption order, lazy expiry, daily allowance, hold sweeper |
+| Payments | Idempotent intents, ৳5 minimum, exactly-once fulfilment, gateway fee captured. **Gateway is a local test checkout**; SSLCommerz/bKash/Nagad adapters: later |
+| Chat | SSE per 01 §6.3, reattach (`Last-Event-ID`), cancel, idempotent sends, entitlement + D-11, concurrency slots, RPM limits |
+| Safety | Keyword health/emergency guardrail; Llama Guard–class classifier: later |
+| Not yet | Images, video, documents, agents, Weave, admin API, River jobs, Redis Streams fan-out (in-process hub today), OpenAPI codegen |
+
+Code layout is simplified to one package per module (`internal/modules/<m>`) instead of the
+`domain/app/infra/transport` split in README §3; the cross-module ports follow README §4–5.

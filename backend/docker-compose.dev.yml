@@ -1,0 +1,21 @@
+# Local dev dependencies. The API itself runs on the host (`go run ./cmd/api`).
+# Postgres here is plain upstream Postgres on purpose: the backend must run on any
+# managed Postgres (Supabase, RDS, Cloud SQL, Azure, Neon...) by changing DB_DSN only.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tthoron
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tthoron"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"]
+volumes:
+  pgdata:
