@@ -248,7 +248,26 @@ func (s *Service) retry(c *gin.Context, a *Actor) (any, error) {
 
 // ExpireApprovals moves stale pending requests to expired (run by a ticker).
 func (s *Service) ExpireApprovals(ctx context.Context) (int64, error) {
-	res := s.db.Conn(ctx).Exec(`UPDATE app.admin_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < now()`)
+	var rows []struct {
+		ID     uuid.UUID
+		Action string
+	}
+	if err := s.db.Conn(ctx).Raw(`UPDATE app.admin_approvals SET status = 'expired'
+		WHERE status = 'pending' AND expires_at < now() RETURNING id, action`).Scan(&rows).Error; err != nil {
+		return 0, err
+	}
+	for _, r := range rows {
+		if err := s.audit(ctx, nil, "approval.expired", "approval", r.ID.String(), map[string]any{"action": r.Action}); err != nil {
+			s.log.Error("audit expiry failed", "err", err)
+		}
+	}
+	return int64(len(rows)), nil
+}
+
+// PruneSessions deletes admin sessions that ended more than 30 days ago.
+func (s *Service) PruneSessions(ctx context.Context) (int64, error) {
+	res := s.db.Conn(ctx).Exec(`DELETE FROM app.admin_sessions
+		WHERE COALESCE(revoked_at, expires_at) < now() - interval '30 days'`)
 	return res.RowsAffected, res.Error
 }
 

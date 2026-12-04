@@ -6,14 +6,14 @@
       "runtimeExecutable": "C:\\Program Files\\Go\\bin\\go.exe",
       "runtimeArgs": ["run", "./cmd/api"],
       "cwd": "backend",
-      "port": 8080
+      "port": 1000
     },
     {
       "name": "web",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "cwd": "web",
-      "port": 5173
+      "port": 1001
     }
   ]
 }

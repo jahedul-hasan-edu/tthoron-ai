@@ -68,6 +68,20 @@ type accepted struct {
 	Action     string    `json:"action"`
 }
 
+const (
+	readsPerMin  = 300
+	writesPerMin = 60
+	maxInFlight  = 100
+)
+
+type routeInfo struct {
+	Method, Path string
+	Perm         Perm
+}
+
+// routeTable records every registered admin route (used by tests to prove each declares a permission).
+var routeTable []routeInfo
+
 type router struct {
 	g *gin.RouterGroup
 	s *Service
@@ -78,10 +92,21 @@ func (r router) h(method, path string, perm Perm, fn func(c *gin.Context, a *Act
 	if perm == "" {
 		panic("admin route without permission: " + method + " " + path)
 	}
+	routeTable = append(routeTable, routeInfo{method, r.g.BasePath() + path, perm})
 	r.g.Handle(method, path, func(c *gin.Context) {
 		a := actorOf(c)
 		if !Allows(a.Roles, perm) {
 			httpx.Fail(c, apperr.New(apperr.Forbidden, "Your role can't do this", map[string]any{"permission": perm}))
+			return
+		}
+		// Per-admin rate limits (SPEC §9): reads 300/min, writes 60/min.
+		kind, limit := "r", readsPerMin
+		if method != http.MethodGet {
+			kind, limit = "w", writesPerMin
+		}
+		if ok, ttl, err := r.s.rdb.Allow(c.Request.Context(), "admrl:"+kind+":"+a.ID.String(), limit, time.Minute); err == nil && !ok {
+			c.Header("Retry-After", fmt.Sprint(int(ttl.Seconds())+1))
+			httpx.Fail(c, apperr.New(apperr.RateLimited, "Too many requests. Slow down.", map[string]any{"retry_after_s": int(ttl.Seconds()) + 1}))
 			return
 		}
 		v, err := fn(c, a)
@@ -119,7 +144,7 @@ func (s *Service) middleware() gin.HandlerFunc {
 			httpx.Fail(c, apperr.New(apperr.AuthInvalid, "missing bearer token"))
 			return
 		}
-		a, err := s.verify(c.Request.Context(), tok)
+		a, err := s.verify(c.Request.Context(), tok, c.ClientIP())
 		if err != nil {
 			httpx.Fail(c, err)
 			return
@@ -151,13 +176,28 @@ func (s *Service) ipAllowed() gin.HandlerFunc {
 
 // Engine builds the admin HTTP handler (served on ADMIN_ADDR).
 func (s *Service) Engine() *gin.Engine {
-	e := httpx.NewEngine(s.log, s.cfg.WebOrigins)
+	e := httpx.NewEngine(s.log, s.cfg.Admin.ConsoleOrigins, s.cfg.TrustedProxies)
 	e.GET("/healthz", func(c *gin.Context) { c.JSON(200, gin.H{"ok": true}) })
-	root := e.Group("/admin/v1", s.ipAllowed())
+	root := e.Group("/admin/v1", inFlight(maxInFlight), s.ipAllowed())
 	s.registerAuth(root)
 	r := router{g: root.Group("", s.middleware()), s: s}
 	s.routes(r)
 	return e
+}
+
+// inFlight caps concurrent admin requests; beyond it the console gets 503 overloaded.
+func inFlight(n int) gin.HandlerFunc {
+	sem := make(chan struct{}, n)
+	return func(c *gin.Context) {
+		select {
+		case sem <- struct{}{}:
+			defer func() { <-sem }()
+			c.Next()
+		default:
+			c.Header("Retry-After", "1")
+			httpx.Fail(c, apperr.New(apperr.Overloaded, "Admin API is busy. Retry shortly."))
+		}
+	}
 }
 
 // ── small helpers ──────────────────────────────────────────────────────

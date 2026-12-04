@@ -6,11 +6,11 @@ operator console at `/admin` (lazy-loaded; see `backend/RUNNING.md` → Admin co
 
 ```powershell
 npm install
-npm run dev        # http://localhost:5173 (proxies /v1 and /pay to the API on :8080)
+npm run dev        # http://localhost:1001 (proxies /v1 and /pay to the API on :1000)
 npm run build
 ```
 
-- Dev: the Vite proxy forwards `/v1` and `/pay` to `API_PROXY_TARGET` (default `http://localhost:8080`)
+- Dev: the Vite proxy forwards `/v1` and `/pay` to `API_PROXY_TARGET` (default `http://localhost:1000`)
   and `/admin/v1` to `ADMIN_PROXY_TARGET` (default `http://localhost:9090`).
 - Production: set `VITE_API_URL=https://api.example.com` (and `VITE_ADMIN_API_URL` for the admin
   listener) at build time and add the web origin to the API's `WEB_ORIGINS`.

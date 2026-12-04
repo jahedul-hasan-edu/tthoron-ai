@@ -25,7 +25,7 @@ func (s *Service) overview(c *gin.Context, _ *Actor) (any, error) {
 		(SELECT count(*) FROM app.users WHERE status <> 'deleted') AS users,
 		(SELECT count(*) FROM app.users WHERE created_at > now() - interval '7 days') AS new_users7d,
 		(SELECT count(DISTINCT user_id) FROM app.generations WHERE started_at > now() - interval '7 days') AS active_users7d,
-		(SELECT COALESCE(SUM(amount_poisha),0) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS revenue30d_poisha,
+		(SELECT COALESCE(SUM(amount_poisha - refunded_poisha),0) FROM app.payment_intents WHERE status IN ('succeeded','partially_refunded') AND updated_at > now() - interval '30 days') AS revenue30d_poisha,
 		(SELECT COALESCE(SUM(gateway_fee_poisha),0) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS fees30d_poisha,
 		(SELECT count(*) FROM app.payment_intents WHERE status = 'succeeded' AND updated_at > now() - interval '30 days') AS payments30d,
 		(SELECT COALESCE(SUM(amount_mc),0) FROM app.credit_ledger WHERE kind IN ('grant','adjust') AND amount_mc > 0 AND created_at > now() - interval '30 days') AS issued30d_mc,
@@ -406,6 +406,7 @@ type intentRow struct {
 	Purpose          string    `json:"purpose"`
 	RefID            string    `json:"ref_id"`
 	AmountPoisha     int64     `json:"amount_poisha"`
+	RefundedPoisha   int64     `json:"refunded_poisha"`
 	CreditsMC        int64     `json:"credits_mc"`
 	Gateway          string    `json:"gateway"`
 	GatewayRef       *string   `json:"gateway_ref"`
@@ -416,7 +417,7 @@ type intentRow struct {
 }
 
 const intentSelect = `SELECT p.id, p.user_id, COALESCE(u.email::text, u.phone_e164, '') AS user_contact, p.workspace_id, p.purpose, p.ref_id,
-	p.amount_poisha, p.credits_mc, p.gateway, p.gateway_ref, p.gateway_fee_poisha, p.status, p.created_at, p.updated_at
+	p.amount_poisha, p.refunded_poisha, p.credits_mc, p.gateway, p.gateway_ref, p.gateway_fee_poisha, p.status, p.created_at, p.updated_at
 	FROM app.payment_intents p JOIN app.users u ON u.id = p.user_id`
 
 func (s *Service) payments(c *gin.Context, _ *Actor) (any, error) {
@@ -468,7 +469,7 @@ func (s *Service) paymentDetail(c *gin.Context, _ *Actor) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return gin.H{"intent": in, "events": evs, "refund_needs_approval": in.AmountPoisha > s.cfg.Admin.DualRefundPsh}, nil
+	return gin.H{"intent": in, "events": evs, "refund_threshold_poisha": s.cfg.Admin.DualRefundPsh}, nil
 }
 
 type subListRow struct {
@@ -696,8 +697,8 @@ func (s *Service) margin(c *gin.Context, _ *Actor) (any, error) {
 		res = append(res, o)
 	}
 	var pay struct{ Gross, Fees int64 }
-	if err := s.db.Conn(ctx).Raw(`SELECT COALESCE(SUM(amount_poisha),0) AS gross, COALESCE(SUM(gateway_fee_poisha),0) AS fees FROM app.payment_intents
-		WHERE status = 'succeeded' AND updated_at > now() - make_interval(days => ?)`, days).Scan(&pay).Error; err != nil {
+	if err := s.db.Conn(ctx).Raw(`SELECT COALESCE(SUM(amount_poisha - refunded_poisha),0) AS gross, COALESCE(SUM(gateway_fee_poisha),0) AS fees FROM app.payment_intents
+		WHERE status IN ('succeeded','partially_refunded') AND updated_at > now() - make_interval(days => ?)`, days).Scan(&pay).Error; err != nil {
 		return nil, err
 	}
 	var infra int64

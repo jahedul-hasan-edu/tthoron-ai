@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -165,41 +166,51 @@ func (s *Service) registry() map[string]action {
 				return nil, err
 			}
 			in, err := one[struct {
-				WorkspaceID  uuid.UUID
-				Purpose      string
-				RefID        string
-				AmountPoisha int64
-				Status       string
-				Gateway      string
-			}](ctx, s.db, `SELECT workspace_id, purpose, ref_id, amount_poisha, status, gateway FROM app.payment_intents WHERE id = ? FOR UPDATE`, p.IntentID)
+				WorkspaceID    uuid.UUID
+				Purpose        string
+				RefID          string
+				AmountPoisha   int64
+				RefundedPoisha int64
+				Status         string
+				Gateway        string
+			}](ctx, s.db, `SELECT workspace_id, purpose, ref_id, amount_poisha, refunded_poisha, status, gateway FROM app.payment_intents WHERE id = ? FOR UPDATE`, p.IntentID)
 			if err != nil {
 				return nil, err
 			}
-			if in.Status != "succeeded" {
+			if in.Status != "succeeded" && in.Status != "partially_refunded" {
 				return nil, apperr.New(apperr.ConflictState, "Only succeeded payments can be refunded (status: "+in.Status+")")
 			}
+			left := in.AmountPoisha - in.RefundedPoisha
+			if p.AmountPoisha <= 0 || p.AmountPoisha > left {
+				return nil, apperr.New(apperr.ConflictState, fmt.Sprintf("Refund must be between ৳0.01 and the ৳%.2f not yet refunded", float64(left)/100))
+			}
+			full := p.AmountPoisha == left
 			ref := "topup:" + p.IntentID.String()
 			if in.Purpose == "subscription" {
 				ref = "plan:" + p.IntentID.String()
 			}
-			reversed, err := s.crd.Reverse(ctx, in.WorkspaceID, ref, "Refund reversal", a.ID, idem)
+			reversed, err := s.crd.Reverse(ctx, in.WorkspaceID, ref, "Refund reversal", p.AmountPoisha, in.AmountPoisha, a.ID, idem)
 			if err != nil {
 				return nil, err
 			}
-			if in.Purpose == "subscription" {
+			if in.Purpose == "subscription" && full {
 				if err := s.db.Conn(ctx).Exec(`UPDATE app.subscriptions SET status = 'cancelled', current_period_end = now()
 					WHERE workspace_id = ? AND plan_id = ? AND status IN ('active','past_due')`, in.WorkspaceID, in.RefID).Error; err != nil {
 					return nil, err
 				}
 			}
-			if err := s.exec(ctx, `UPDATE app.payment_intents SET status = 'refunded', updated_at = now() WHERE id = ?`, p.IntentID); err != nil {
+			status := "partially_refunded"
+			if full {
+				status = "refunded"
+			}
+			if err := s.exec(ctx, `UPDATE app.payment_intents SET status = ?, refunded_poisha = refunded_poisha + ?, updated_at = now() WHERE id = ?`, status, p.AmountPoisha, p.IntentID); err != nil {
 				return nil, err
 			}
 			// Gateway refund call: the fake gateway needs none; real adapters plug in here.
 			err = s.db.Conn(ctx).Exec(`INSERT INTO app.payment_events (id, gateway, gateway_event_id, intent_id, kind, payload, verified)
-				VALUES (?, ?, ?, ?, 'refund.manual', ?, true) ON CONFLICT DO NOTHING`, ids.New(), in.Gateway, "refund:"+p.IntentID.String(), p.IntentID,
-				string(mustJSON(map[string]any{"amount_poisha": in.AmountPoisha, "reversed_mc": reversed, "admin_id": a.ID}))).Error
-			return map[string]any{"refunded_poisha": in.AmountPoisha, "reversed_mc": reversed}, err
+				VALUES (?, ?, ?, ?, 'refund.manual', ?, true) ON CONFLICT DO NOTHING`, ids.New(), in.Gateway, "refund:"+p.IntentID.String()+":"+idem, p.IntentID,
+				string(mustJSON(map[string]any{"amount_poisha": p.AmountPoisha, "reversed_mc": reversed, "admin_id": a.ID}))).Error
+			return map[string]any{"refunded_poisha": p.AmountPoisha, "status": status, "reversed_mc": reversed}, err
 		}}
 
 	// ── Catalog (prices and plans always need a second admin, 00 §6.6) ──

@@ -6,12 +6,12 @@ import react from '@vitejs/plugin-react'
 // add the web origin to the API's WEB_ORIGINS.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  const api = env.API_PROXY_TARGET || 'http://localhost:8080'
+  const api = env.API_PROXY_TARGET || 'http://localhost:1000'
   const admin = env.ADMIN_PROXY_TARGET || 'http://localhost:9090'
   return {
   plugins: [react()],
   server: {
-    port: 5173,
+    port: 1001,
     strictPort: true,
     proxy: {
       '/v1': { target: api, changeOrigin: true },

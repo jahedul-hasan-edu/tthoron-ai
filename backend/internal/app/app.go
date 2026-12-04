@@ -66,7 +66,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	ch := chat.New(d, r, cat, ent, crd, gw, log)
 	use := usage.New(d)
 
-	engine := httpx.NewEngine(log, cfg.WebOrigins)
+	engine := httpx.NewEngine(log, cfg.WebOrigins, cfg.TrustedProxies)
 	engine.GET("/healthz", func(c *gin.Context) { c.JSON(200, gin.H{"ok": true}) })
 	engine.GET("/readyz", func(c *gin.Context) {
 		cctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -157,6 +157,11 @@ func (a *App) sweeper(ctx context.Context) {
 				a.log.Error("approval expiry failed", "err", err)
 			} else if n > 0 {
 				a.log.Info("expired stale approvals", "count", n)
+			}
+			if time.Now().Minute() == 0 {
+				if _, err := a.admin.PruneSessions(ctx); err != nil {
+					a.log.Error("admin session prune failed", "err", err)
+				}
 			}
 		}
 	}

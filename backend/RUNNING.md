@@ -10,7 +10,7 @@ gateway, streaming chat (SSE) with health guardrails, and usage summaries.
 cd backend
 go run ./cmd/keygen            # paste the four lines into .env (see .env keys below)
 go run ./cmd/migrate up        # schema + seed (plans, models, prices, top-up packs)
-go run ./cmd/api               # API on :8080, admin API on :9090
+go run ./cmd/api               # API on :1000, admin API on :9090
 ```
 
 Local Postgres used in development is a portable PostgreSQL 17 in `backend/.tools/pgsql`
@@ -37,6 +37,8 @@ Postgres on 5433 and Redis on 6380 instead.
 | `ADMIN_JWT_ED25519_SEED`, `ADMIN_TOTP_KEY` | yes | From `go run ./cmd/keygen`. Separate admin key ring; `ADMIN_TOTP_KEY` encrypts authenticator secrets, so rotating it forces every admin to re-enrol |
 | `ADMIN_ADDR` | no | Admin API listener, default `:9090`. Never expose it publicly |
 | `ADMIN_ALLOWED_CIDRS` | prod | Comma-separated networks allowed to reach the admin API (VPN / office). Required outside local/dev |
+| `ADMIN_CONSOLE_ORIGIN` | no | Origins allowed to call the admin API from a browser (CORS). Defaults to `WEB_ORIGINS` |
+| `TRUSTED_PROXIES` | prod, behind a proxy | Comma-separated IPs/CIDRs of your load balancer. Only they may set `X-Forwarded-For`; empty means the TCP peer address is the client IP (rate limits, admin allowlist and IP pinning rely on it) |
 | `ADMIN_DUAL_CREDITS_MC`, `ADMIN_DUAL_DAILY_CREDITS_MC`, `ADMIN_DUAL_REFUND_POISHA` | no | Dual-control thresholds: 1,000 credits per adjustment, 5,000 credits per admin per 24 h, ৳1,000 per refund |
 | `OPENROUTER_API_KEY`, `HF_TOKEN` | no | Empty → that upstream is served by the fake provider (`provider: "fake"`) |
 | `WEB_ORIGINS`, `WEB_URL`, `PUBLIC_URL` | no | CORS allowlist, checkout return URL, API public URL |
@@ -52,7 +54,7 @@ go run ./cmd/admin list
 go run ./cmd/admin reset-totp --email you@example.com   # lost authenticator
 ```
 
-Sign in at `http://localhost:5173/admin`: the email code (shown on screen in local), then scan the
+Sign in at `http://localhost:1001/admin`: the email code (shown on screen in local), then scan the
 QR code with an authenticator app. Add a second admin from the console's **Admins** page; that
 needs another admin's approval, so for the very first pair create both with the CLI.
 

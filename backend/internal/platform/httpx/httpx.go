@@ -24,9 +24,14 @@ type Verifier interface {
 	Verify(c *gin.Context, token string) (principal.Principal, error)
 }
 
-func NewEngine(log *slog.Logger, origins []string) *gin.Engine {
+// NewEngine builds a Gin engine. X-Forwarded-For is honoured only from trustedProxies
+// (IPs or CIDRs); with none, ClientIP is the TCP peer address, so clients can't spoof it.
+func NewEngine(log *slog.Logger, origins, trustedProxies []string) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
+		panic("httpx: bad trusted proxies: " + err.Error()) // validated in config.Load
+	}
 	r.Use(gin.Recovery(), requestID(), accessLog(log), cors(origins))
 	return r
 }

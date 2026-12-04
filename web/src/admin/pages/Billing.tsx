@@ -6,13 +6,13 @@ import { ActionDialog, Json, More, Status, Table, useAdmin, useList, useLoad, us
 
 type Intent = {
   id: string; user_id: string; user_contact: string; workspace_id: string; purpose: string; ref_id: string
-  amount_poisha: number; credits_mc: number; gateway: string; gateway_ref: string | null; gateway_fee_poisha: number
+  amount_poisha: number; refunded_poisha: number; credits_mc: number; gateway: string; gateway_ref: string | null; gateway_fee_poisha: number
   status: string; created_at: string; updated_at: string
 }
 type Detail = {
   intent: Intent
   events: { id: string; kind: string; gateway_event_id: string; verified: boolean; payload: unknown; received_at: string }[]
-  refund_needs_approval: boolean
+  refund_threshold_poisha: number
 }
 
 export function Payments() {
@@ -29,7 +29,7 @@ export function Payments() {
       <div className="row wrap">
         <select className="input auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="">All statuses</option>
-          {['created', 'pending', 'succeeded', 'failed', 'cancelled', 'expired', 'refunded'].map((s) => <option key={s}>{s}</option>)}
+          {['created', 'pending', 'succeeded', 'failed', 'cancelled', 'expired', 'partially_refunded', 'refunded'].map((s) => <option key={s}>{s}</option>)}
         </select>
         <select className="input auto" value={purpose} onChange={(e) => setPurpose(e.target.value)} aria-label="Purpose">
           <option value="">Top-ups and plans</option>
@@ -56,6 +56,7 @@ function PaymentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
   const { can } = useAdmin()
   const { data: d, error, reload } = useLoad<Detail>('/payments/' + id)
   const [refund, setRefund] = useState(false)
+  const [amt, setAmt] = useState('')
   const report = useReport()
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -71,15 +72,15 @@ function PaymentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
             <dl className="kv">
               <dt>ID</dt><dd className="mono small">{d.intent.id}</dd>
               <dt>Status</dt><dd><Status s={d.intent.status} /></dd>
-              <dt>Amount</dt><dd><b>{taka(d.intent.amount_poisha)}</b> · fee {taka(d.intent.gateway_fee_poisha)}</dd>
+              <dt>Amount</dt><dd><b>{taka(d.intent.amount_poisha)}</b> · fee {taka(d.intent.gateway_fee_poisha)}{d.intent.refunded_poisha > 0 && <> · <span className="neg">refunded {taka(d.intent.refunded_poisha)}</span></>}</dd>
               <dt>For</dt><dd>{d.intent.purpose} · {d.intent.ref_id}{d.intent.credits_mc > 0 && ` · ${credits(d.intent.credits_mc)} credits`}</dd>
               <dt>Gateway</dt><dd>{d.intent.gateway} <span className="mono caption">{d.intent.gateway_ref ?? ''}</span></dd>
               <dt>User</dt><dd><Link to={'/admin/users/' + d.intent.user_id}>{d.intent.user_contact}</Link></dd>
               <dt>Created</dt><dd>{when(d.intent.created_at)}</dd>
               <dt>Updated</dt><dd>{when(d.intent.updated_at)}</dd>
             </dl>
-            {can('refunds:create') && d.intent.status === 'succeeded' && (
-              <button className="btn danger" onClick={() => setRefund(true)}>Refund {taka(d.intent.amount_poisha)}</button>
+            {can('refunds:create') && (d.intent.status === 'succeeded' || d.intent.status === 'partially_refunded') && (
+              <button className="btn danger" onClick={() => { setAmt(((d.intent.amount_poisha - d.intent.refunded_poisha) / 100).toFixed(2)); setRefund(true) }}>Refund…</button>
             )}
             <h4>Gateway events</h4>
             {d.events.length === 0 && <p className="caption">No events.</p>}
@@ -91,18 +92,29 @@ function PaymentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
             ))}
           </>
         )}
-        {refund && d && (
-          <ActionDialog title={`Refund ${taka(d.intent.amount_poisha)}`} danger confirm="Refund" dual={d.refund_needs_approval}
-            note={d.intent.purpose === 'topup'
-              ? 'Reverses the unused credits from this top-up and marks the payment refunded.'
-              : 'Reverses the unused plan credits, ends the subscription now and marks the payment refunded.'}
-            onClose={() => setRefund(false)}
-            onSubmit={async (reason) => {
-              report(await apost<Mutation>(`/payments/${id}/refund`, { reason, data: {} }), 'Refunded')
-              reload()
-              onChanged()
-            }} />
-        )}
+        {refund && d && (() => {
+          const left = d.intent.amount_poisha - d.intent.refunded_poisha
+          const want = Math.round(parseFloat(amt) * 100)
+          const full = want === left
+          return (
+            <ActionDialog title="Refund payment" danger confirm={`Refund ${Number.isFinite(want) ? taka(want) : ''}`} dual={want > d.refund_threshold_poisha}
+              note={full
+                ? (d.intent.purpose === 'topup'
+                  ? 'Reverses the unused credits from this top-up and marks the payment refunded.'
+                  : 'Reverses the unused plan credits, ends the subscription now and marks the payment refunded.')
+                : 'Reverses a matching share of the unused credits and marks the payment partially refunded.'}
+              onClose={() => setRefund(false)}
+              onSubmit={async (reason) => {
+                if (!Number.isFinite(want) || want <= 0 || want > left) throw new Error(`Enter an amount up to ${taka(left)}`)
+                report(await apost<Mutation>(`/payments/${id}/refund`, { reason, data: { amount_poisha: want } }), 'Refunded')
+                reload()
+                onChanged()
+              }}>
+              <label className="field"><span className="flabel">Amount (৳) · up to {taka(left)}</span>
+                <input className="input" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} autoFocus /></label>
+            </ActionDialog>
+          )
+        })()}
       </aside>
     </div>
   )

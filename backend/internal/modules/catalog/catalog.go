@@ -32,10 +32,10 @@ type Model struct {
 }
 
 type Price struct {
-	ID          uuid.UUID `json:"id"`
-	InMCPer1k   int64     `json:"in_mc_per_1k"`
-	OutMCPer1k  int64     `json:"out_mc_per_1k"`
-	ImageMC     int64     `json:"image_mc"`
+	ID         uuid.UUID `json:"id"`
+	InMCPer1k  int64     `json:"in_mc_per_1k"`
+	OutMCPer1k int64     `json:"out_mc_per_1k"`
+	ImageMC    int64     `json:"image_mc"`
 }
 
 // Cost in millicredits for a token count (01 §6.2), rounded up.
@@ -63,14 +63,14 @@ type Product struct {
 }
 
 const (
-	MinTopupPoisha        = 500  // ৳5 minimum wallet purchase (00 §5)
+	MinTopupPoisha         = 500    // ৳5 minimum wallet purchase (00 §5)
 	CustomCreditsPerTakaMC = 10_000 // 10 credits per ৳1
 )
 
 type Service struct {
-	db *db.DB
-	mu sync.RWMutex
-	at time.Time
+	db       *db.DB
+	mu       sync.RWMutex
+	at       time.Time
 	models   []Model
 	plans    []Plan
 	products []Product

@@ -50,17 +50,17 @@ type Conversation struct {
 }
 
 type Message struct {
-	ID        uuid.UUID  `json:"id"`
-	ParentID  *uuid.UUID `json:"parent_id"`
-	Role      string     `json:"role"`
-	Content   string     `json:"content"`
-	ModelID   *string    `json:"model_id"`
-	Status    string     `json:"status"`
-	InTokens  int        `json:"in_tokens"`
-	OutTokens int        `json:"out_tokens"`
-	CreditsMC int64      `json:"credits_mc"`
+	ID           uuid.UUID  `json:"id"`
+	ParentID     *uuid.UUID `json:"parent_id"`
+	Role         string     `json:"role"`
+	Content      string     `json:"content"`
+	ModelID      *string    `json:"model_id"`
+	Status       string     `json:"status"`
+	InTokens     int        `json:"in_tokens"`
+	OutTokens    int        `json:"out_tokens"`
+	CreditsMC    int64      `json:"credits_mc"`
 	GenerationID *uuid.UUID `json:"generation_id"`
-	CreatedAt time.Time  `json:"created_at"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 const convCols = "id, title, mode, model_id, head_message_id, pinned, archived, last_message_at, created_at"
@@ -258,4 +258,3 @@ func (s *Service) Register(authed *gin.RouterGroup) {
 	authed.GET("/generations/:id/stream", s.handleReattach)
 	authed.POST("/generations/:id/cancel", s.handleCancel)
 }
-

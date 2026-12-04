@@ -45,14 +45,16 @@ type Config struct {
 	}
 	OTPPepper []byte
 
-	Admin struct {
-		Addr          string             // separate listener (admin SPEC §6)
-		Priv          ed25519.PrivateKey // separate key ring from user tokens
-		TOTPKey       []byte             // AES-256 key for TOTP secrets at rest
-		AllowedCIDRs  []netip.Prefix     // empty = allow all (local only)
-		DualCreditsMC int64
-		DualDailyMC   int64
-		DualRefundPsh int64
+	TrustedProxies []string // TRUSTED_PROXIES: only these may set X-Forwarded-For; empty = use the peer address
+	Admin          struct {
+		Addr           string             // separate listener (admin SPEC §6)
+		Priv           ed25519.PrivateKey // separate key ring from user tokens
+		TOTPKey        []byte             // AES-256 key for TOTP secrets at rest
+		AllowedCIDRs   []netip.Prefix
+		ConsoleOrigins []string // CORS for the admin listener; ADMIN_CONSOLE_ORIGIN, default WEB_ORIGINS
+		DualCreditsMC  int64
+		DualDailyMC    int64
+		DualRefundPsh  int64
 	}
 
 	Providers struct {
@@ -70,10 +72,10 @@ func Load() (Config, error) {
 	_ = godotenv.Load()
 	var c Config
 	c.Env = get("APP_ENV", "local")
-	c.HTTPAddr = get("HTTP_ADDR", ":8080")
-	c.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/")
-	c.WebOrigins = split(get("WEB_ORIGINS", "http://localhost:5173"))
-	c.WebURL = strings.TrimRight(get("WEB_URL", "http://localhost:5173"), "/")
+	c.HTTPAddr = get("HTTP_ADDR", ":1000")
+	c.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:1000"), "/")
+	c.WebOrigins = split(get("WEB_ORIGINS", "http://localhost:1001"))
+	c.WebURL = strings.TrimRight(get("WEB_URL", "http://localhost:1001"), "/")
 
 	c.DB.DSN = os.Getenv("DB_DSN")
 	c.DB.MigratorDSN = get("DB_MIGRATOR_DSN", c.DB.DSN)
@@ -116,6 +118,18 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("ADMIN_ALLOWED_CIDRS: %w", err)
 		}
 		c.Admin.AllowedCIDRs = append(c.Admin.AllowedCIDRs, p)
+	}
+	for _, tp := range split(os.Getenv("TRUSTED_PROXIES")) {
+		if _, err := netip.ParsePrefix(tp); err != nil {
+			if _, err := netip.ParseAddr(tp); err != nil {
+				return c, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", tp)
+			}
+		}
+		c.TrustedProxies = append(c.TrustedProxies, tp)
+	}
+	c.Admin.ConsoleOrigins = split(os.Getenv("ADMIN_CONSOLE_ORIGIN"))
+	if len(c.Admin.ConsoleOrigins) == 0 {
+		c.Admin.ConsoleOrigins = c.WebOrigins
 	}
 	c.Admin.DualCreditsMC = int64(getInt("ADMIN_DUAL_CREDITS_MC", 1_000_000))
 	c.Admin.DualDailyMC = int64(getInt("ADMIN_DUAL_DAILY_CREDITS_MC", 5_000_000))

@@ -128,7 +128,9 @@ func (s *Service) Create(ctx context.Context, userID, workspaceID uuid.UUID, ide
 	return in, nil
 }
 
-func (s *Service) checkoutURL(id uuid.UUID) string { return s.cfg.PublicURL + "/pay/fake/" + id.String() }
+func (s *Service) checkoutURL(id uuid.UUID) string {
+	return s.cfg.PublicURL + "/pay/fake/" + id.String()
+}
 
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Intent, error) {
 	var in Intent

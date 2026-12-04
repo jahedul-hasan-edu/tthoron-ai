@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -95,11 +96,17 @@ func (s *Service) routes(r router) {
 			return err
 		}
 		p.IntentID = id
-		var amt int64
-		if err := s.db.Conn(c.Request.Context()).Raw(`SELECT amount_poisha FROM app.payment_intents WHERE id = ?`, id).Row().Scan(&amt); err != nil {
+		var left int64
+		if err := s.db.Conn(c.Request.Context()).Raw(`SELECT amount_poisha - refunded_poisha FROM app.payment_intents WHERE id = ?`, id).Row().Scan(&left); err != nil {
 			return apperr.New(apperr.NotFound, "payment not found")
 		}
-		p.AmountPoisha = amt // the policy threshold reads the server-side amount, never the client's
+		// Omitted amount = refund everything not yet refunded. The threshold applies to the requested amount.
+		if p.AmountPoisha == 0 {
+			p.AmountPoisha = left
+		}
+		if p.AmountPoisha < 0 || p.AmountPoisha > left {
+			return apperr.New(apperr.Validation, fmt.Sprintf("Amount must be at most ৳%.2f (not yet refunded)", float64(left)/100))
+		}
 		return nil
 	})
 	r.h(http.MethodGet, "/subscriptions", PermPaymentsRead, s.subscriptions)

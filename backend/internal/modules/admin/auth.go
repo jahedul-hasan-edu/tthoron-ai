@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -30,12 +31,12 @@ import (
 // Admin sign-in (stand-in for OIDC until an IdP exists): email OTP → authenticator (TOTP, RFC 6238).
 // The first sign-in enrols the authenticator. Sessions: 30 min idle, 8 h absolute.
 const (
-	sessionAbs   = 8 * time.Hour
-	sessionIdle  = 30 * time.Minute
-	mfaTTL       = 5 * time.Minute
-	mfaAttempts  = 5
-	totpStep     = 30
-	adminAud     = "tthoron-admin"
+	sessionAbs  = 8 * time.Hour
+	sessionIdle = 30 * time.Minute
+	mfaTTL      = 5 * time.Minute
+	mfaAttempts = 5
+	totpStep    = 30
+	adminAud    = "tthoron-admin"
 )
 
 type adminRow struct {
@@ -212,7 +213,7 @@ func (s *Service) registerAuth(g *gin.RouterGroup) {
 }
 
 // verify checks the admin JWT and slides the session's idle window.
-func (s *Service) verify(ctx context.Context, token string) (*Actor, error) {
+func (s *Service) verify(ctx context.Context, token, clientIP string) (*Actor, error) {
 	claims := jwt.MapClaims{}
 	_, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return s.pub, nil },
 		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithAudience(adminAud), jwt.WithIssuer(adminAud))
@@ -222,15 +223,22 @@ func (s *Service) verify(ctx context.Context, token string) (*Actor, error) {
 	sid, _ := uuid.Parse(fmt.Sprint(claims["sid"]))
 	var row struct {
 		AdminUserID uuid.UUID
+		IP          *string
 	}
 	res := s.db.Conn(ctx).Raw(`UPDATE app.admin_sessions SET last_seen_at = now()
 		WHERE id = ? AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > now() - make_interval(secs => ?)
-		RETURNING admin_user_id`, sid, int(sessionIdle.Seconds())).Scan(&row)
+		RETURNING admin_user_id, host(ip) AS ip`, sid, int(sessionIdle.Seconds())).Scan(&row)
 	if res.Error != nil {
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
 		return nil, apperr.New(apperr.AuthExpired, "Admin session ended. Sign in again.")
+	}
+	// IP pinning (SPEC §10): a token used from a different address is treated as stolen.
+	if row.IP != nil && !sameIP(*row.IP, clientIP) {
+		s.db.Conn(ctx).Exec(`UPDATE app.admin_sessions SET revoked_at = now() WHERE id = ?`, sid)
+		s.log.Warn("admin session ip mismatch; revoked", "sid", sid, "admin", row.AdminUserID)
+		return nil, apperr.New(apperr.AuthInvalid, "Session used from a new network. Sign in again.")
 	}
 	a, err := s.loadAdmin(ctx, "id = ? AND status = 'active'", row.AdminUserID)
 	if err != nil {
@@ -301,4 +309,15 @@ func (s *Service) open(sealed []byte) ([]byte, error) {
 		return nil, fmt.Errorf("sealed secret too short")
 	}
 	return g.Open(nil, sealed[:g.NonceSize()], sealed[g.NonceSize():], []byte("admin-totp"))
+}
+
+// sameIP compares addresses, treating all loopback addresses (127.0.0.1, ::1) as one.
+func sameIP(a, b string) bool {
+	x, err1 := netip.ParseAddr(a)
+	y, err2 := netip.ParseAddr(b)
+	if err1 != nil || err2 != nil {
+		return a == b
+	}
+	x, y = x.Unmap(), y.Unmap()
+	return x == y || (x.IsLoopback() && y.IsLoopback())
 }

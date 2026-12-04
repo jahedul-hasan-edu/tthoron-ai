@@ -420,7 +420,12 @@ func (s *Service) Adjust(ctx context.Context, workspaceID uuid.UUID, amountMC in
 
 // Reverse claws back the unused remainder of the grant identified by grantRef (refunds).
 // Returns the amount reversed. Idempotent on idem.
-func (s *Service) Reverse(ctx context.Context, workspaceID uuid.UUID, grantRef, label string, actor uuid.UUID, idem string) (int64, error) {
+// Reverse takes back unused credits of one grant. num/den scale the grant's original amount
+// (1/1 = all of it, refunded/paid for a partial refund); the result is capped by what is unused and available.
+func (s *Service) Reverse(ctx context.Context, workspaceID uuid.UUID, grantRef, label string, num, den int64, actor uuid.UUID, idem string) (int64, error) {
+	if den <= 0 || num <= 0 || num > den {
+		return 0, fmt.Errorf("credit.Reverse: bad fraction %d/%d", num, den)
+	}
 	var amt int64
 	err := s.db.WithTx(ctx, func(ctx context.Context) error {
 		w, err := s.lock(ctx, workspaceID)
@@ -432,14 +437,16 @@ func (s *Service) Reverse(ctx context.Context, workspaceID uuid.UUID, grantRef, 
 		}
 		var g struct {
 			ID          uuid.UUID
+			AmountMC    int64
 			RemainingMC int64
 		}
-		res := s.db.Conn(ctx).Raw(`SELECT id, remaining_mc FROM app.credit_grants WHERE wallet_id = ? AND ref_id = ? FOR UPDATE`, w.ID, grantRef).Scan(&g)
+		res := s.db.Conn(ctx).Raw(`SELECT id, amount_mc, remaining_mc FROM app.credit_grants WHERE wallet_id = ? AND ref_id = ? FOR UPDATE`, w.ID, grantRef).Scan(&g)
 		if res.Error != nil {
 			return res.Error
 		}
 		if res.RowsAffected > 0 {
-			amt = max(0, min(g.RemainingMC, w.BalanceMC-w.HeldMC))
+			share := (g.AmountMC*num + den - 1) / den // round up: never leave a fraction of refunded credit behind
+			amt = max(0, min(share, g.RemainingMC, w.BalanceMC-w.HeldMC))
 		}
 		if amt > 0 {
 			if err := s.db.Conn(ctx).Exec(`UPDATE app.credit_grants SET remaining_mc = remaining_mc - ? WHERE id = ?`, amt, g.ID).Error; err != nil {
