@@ -10,8 +10,9 @@ A unified AI workspace. One account, one BDT wallet, many models (GPT, Claude, G
 |---|----------|-----------------------------|
 | 00 | [Product spec](00-product-spec.md) | Business rules, plans, credit economics, payments, fair-use policy, phases, KPIs |
 | 01 | [Backend spec](01-backend-spec.md) | Go (Gin) and PostgreSQL architecture, API contract, data model, concurrency, DB performance, security, anti-abuse |
-| 02 | [Mobile app spec](02-mobile-app-spec.md) | Kotlin and Jetpack Compose app, the "Kantha" design language, screens, UX states, performance, security |
+| 02 | [Mobile app spec](02-mobile-app-spec.md) | Kotlin and Jetpack Compose app, screens, UX states, performance, security |
 | 03 | [Abuse hardening](03-abuse-hardening.md) | Endpoint-by-endpoint abuse matrix, abuse scoring, spend guards, kill switches, unbounded-resource checklist, abuse release gate. **Wins over any conflicting limit in 01 or the folder specs.** |
+| 04 | [Mobile UI spec](04-mobile-ui-spec.md) | ChatGPT-inspired visual and interaction system: light/dark tokens, typography, icons, components, navigation, screen layouts. **Supersedes 02 §3 and wins over 02 on look, layout and components.** |
 
 **Precedence:** 00 Product > 01 Backend / 02 App. If 01 and 02 disagree on the API, **01 §6 wins**. Once `api/openapi.yaml` exists, it becomes the canonical contract and 01 §6 becomes its summary.
 
@@ -49,5 +50,5 @@ tthoron-ai/
 | Input | Affects | Status |
 |-------|---------|--------|
 | Wireframes | 02 §7 (screen layouts) | Awaiting. Wireframes decide **layout**. This spec decides **tokens, behaviors, states, constraints**. |
-| Final brand name and logo | 00, 02 §3 | Open (D-07) |
+| Final brand name, logo and brand color | 00, 04 §2.1 | Open (D-07) |
 | Google Play billing decision | 00 §7, 01 BE-PAY, 02 §19 | **Critical** (D-01) |

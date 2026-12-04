@@ -3,6 +3,8 @@
 > Status: **Draft v0.1** · 2026-11-25 · Business rules come from [00 Product](00-product-spec.md). The API contract is [01 Backend §6](01-backend-spec.md#6-api-contract).
 > **Wireframes pending.** When they arrive, each frame is mapped to an `APP-SCR-*` ID (§7). Wireframes decide **layout**. This spec decides **tokens, interaction patterns, states, accessibility, performance, and security**.
 
+> **Superseded in part (2026-12-05):** the "Kantha" visual identity (§3) and every visual detail that depends on it (stitch, knot, fold, indigo/marigold, `K*` component styling in §6–§9) are replaced by [04 Mobile UI Spec](04-mobile-ui-spec.md). Where 02 and 04 disagree on look, layout, navigation or components, **04 wins**. Behavior, states, performance and security in 02 still apply.
+
 ---
 
 ## 1. Scope and platform
@@ -41,7 +43,9 @@
 
 ---
 
-## 3. Visual identity — the "Kantha" design language
+## 3. Visual identity — the "Kantha" design language (SUPERSEDED)
+
+> ⚠️ **Superseded by [04 Mobile UI Spec](04-mobile-ui-spec.md) §2–§7.** Kept for history only; do not implement.
 
 ### 3.1 Concept
 Inspired by **Nakshi Kantha**, the Bengali running-stitch quilt. The design abstracts it into geometry and never uses literal folk ornament:

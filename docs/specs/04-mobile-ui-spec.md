@@ -4,7 +4,7 @@
 > Builds on [02 Mobile App Spec](02-mobile-app-spec.md) (architecture, security, performance). **This document owns look, feel, components and screen layouts.**
 > Inspiration: ChatGPT's mobile app — a calm, neutral, content-first conversational UI. We borrow its *principles* (quiet chrome, one composer, conversation as the hero), not its brand, logo, colors or exact layouts.
 
-> ⚠️ **Conflict to resolve:** 02 §3 ("Kantha" identity) forbids a left-drawer chat list and a centered empty-chat greeting. This spec adopts both because they are the most familiar pattern for chat-first users. Once approved, 02 §3 should be marked superseded by this document.
+> **Supersedes [02](02-mobile-app-spec.md) §3** ("Kantha" identity), decided 2026-12-05. Where 02 and 04 disagree on look, layout, navigation or components, 04 wins.
 
 ---
 
@@ -361,6 +361,5 @@ Radio rows with preview thumbnails: **System · Light · Dark**. Text size slide
 ## 13. Open questions
 
 1. Final brand color (placeholder green must be replaced).
-2. Approve dropping the “Kantha” identity in 02 §3, or blend: keep Kantha stitch as the streaming indicator only?
-3. Voice mode in v1 or later?
-4. Should credits pill be always visible in the chat top bar, or only in the drawer (current proposal)?
+2. Voice mode in v1 or later?
+3. Should credits pill be always visible in the chat top bar, or only in the drawer (current proposal)?
