@@ -4,7 +4,7 @@
 ## 1. Purpose & boundaries
 **Owns:**
 - The admin API `/admin/v1` on a **separate listener** (`ADMIN_ADDR`).
-- Admin identity: OIDC SSO plus mandatory MFA, and admin sessions.
+- Admin identity: OIDC SSO plus mandatory MFA, and admin sessions. **Interim (implemented):** until an IdP exists, admins sign in with an email OTP (reusing `auth.CheckOTP`, which never creates a user) followed by a TOTP code from an authenticator app. The first sign-in enrols the authenticator; the secret is stored AES-256-GCM encrypted with `ADMIN_TOTP_KEY`, and each code is single-use per time step. Admin JWTs use their own Ed25519 key (`ADMIN_JWT_ED25519_SEED`) and `aud=tthoron-admin`, so user tokens are rejected. Sessions end after 30 min idle or 8 h.
 - RBAC (roles → permissions).
 - The **dual-control approvals** engine.
 - The audit-log store and search. It implements the `internal/pkg/audit.Writer` port used by every module.
@@ -12,7 +12,9 @@
 
 **Does NOT own:** the business effects themselves. Admin **orchestrates other modules' facades** through consumer ports: credits, refunds, catalog, flags, moderation, entitlements, users, sessions. It holds no business logic of its own beyond authorization, approvals, and audit.
 
-**Admin web console:** out of scope (01 §1). This spec covers only the API.
+**Admin web console:** in scope. It is served by the web app at `/admin` (`web/src/admin/`, a lazily loaded chunk users never download) and calls only `/admin/v1`; in development Vite proxies `/admin/v1` to `ADMIN_ADDR`. Navigation hides sections the admin's roles can't use; every mutation asks for a reason and reports "Sent for approval" when dual control applies.
+
+**Implementation note (MVP):** the module is one package (`rbac.go`, `auth.go`, `audit.go`, `approvals.go`, `actions.go`, `queries.go`, `http.go`) rather than the `domain/app/infra` split below, matching the rest of the Core MVP. Every mutation is a named action in `actions.go` with its permission and dual-control policy, executed through one `submit` path. Bootstrap the first admin with `go run ./cmd/admin create --email … --roles superadmin`; there is no self-signup. Moderation, strikes and entitlement overrides are not built yet (their modules don't exist); risk tier is editable.
 
 ## 2. Files to create
 ```

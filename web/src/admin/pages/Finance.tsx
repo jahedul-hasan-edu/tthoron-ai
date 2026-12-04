@@ -82,10 +82,10 @@ export function Finance() {
             fx.reload()
           }}>
           <div className="form2">
-            <div className="field"><label>Day</label><input className="input" type="date" value={fxf.day} onChange={(e) => setFx({ ...fxf, day: e.target.value })} /></div>
-            <div className="field"><label>Mid-market ৳ per $</label><input className="input" inputMode="decimal" value={fxf.usd_bdt} onChange={(e) => setFx({ ...fxf, usd_bdt: e.target.value })} /></div>
-            <div className="field"><label>Effective ৳ per $</label><input className="input" inputMode="decimal" value={fxf.effective_usd_bdt} onChange={(e) => setFx({ ...fxf, effective_usd_bdt: e.target.value })} /></div>
-            <div className="field"><label>OpenRouter fee %</label><input className="input" inputMode="decimal" value={fxf.openrouter_fee_pct} onChange={(e) => setFx({ ...fxf, openrouter_fee_pct: e.target.value })} /></div>
+            <label className="field"><span className="flabel">Day</span><input className="input" type="date" value={fxf.day} onChange={(e) => setFx({ ...fxf, day: e.target.value })} /></label>
+            <label className="field"><span className="flabel">Mid-market ৳ per $</span><input className="input" inputMode="decimal" value={fxf.usd_bdt} onChange={(e) => setFx({ ...fxf, usd_bdt: e.target.value })} /></label>
+            <label className="field"><span className="flabel">Effective ৳ per $</span><input className="input" inputMode="decimal" value={fxf.effective_usd_bdt} onChange={(e) => setFx({ ...fxf, effective_usd_bdt: e.target.value })} /></label>
+            <label className="field"><span className="flabel">OpenRouter fee %</span><input className="input" inputMode="decimal" value={fxf.openrouter_fee_pct} onChange={(e) => setFx({ ...fxf, openrouter_fee_pct: e.target.value })} /></label>
           </div>
         </ActionDialog>
       )}
@@ -96,8 +96,8 @@ export function Finance() {
             infra.reload()
           }}>
           <div className="form2">
-            <div className="field"><label>Month</label><input className="input" type="month" value={inf.month} onChange={(e) => setInf({ ...inf, month: e.target.value })} /></div>
-            <div className="field"><label>Storage + VM (৳)</label><input className="input" inputMode="decimal" value={inf.amount} onChange={(e) => setInf({ ...inf, amount: e.target.value })} /></div>
+            <label className="field"><span className="flabel">Month</span><input className="input" type="month" value={inf.month} onChange={(e) => setInf({ ...inf, month: e.target.value })} /></label>
+            <label className="field"><span className="flabel">Storage + VM (৳)</span><input className="input" inputMode="decimal" value={inf.amount} onChange={(e) => setInf({ ...inf, amount: e.target.value })} /></label>
           </div>
         </ActionDialog>
       )}

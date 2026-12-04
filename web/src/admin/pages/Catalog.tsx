@@ -92,13 +92,13 @@ function ModelEdit({ m, onClose, onDone }: { m: Model; onClose: () => void; onDo
         onDone()
       }}>
       <div className="form2">
-        <div className="field"><label>Display name</label><input className="input" value={f.display_name} onChange={set('display_name')} /></div>
-        <div className="field"><label>Tier</label>
-          <select className="input" value={f.tier} onChange={set('tier')}><option>lite</option><option>standard</option><option>frontier</option></select></div>
-        <div className="field span2"><label>Description</label><input className="input" value={f.description} onChange={set('description')} /></div>
-        <div className="field"><label>Sort</label><input className="input" inputMode="numeric" value={f.sort} onChange={set('sort')} /></div>
-        <div className="field"><label>Max output tokens</label><input className="input" inputMode="numeric" value={f.max_output} onChange={set('max_output')} /></div>
-        <div className="field span2"><label>Fallback model IDs (comma-separated)</label><input className="input" value={f.fallbacks} onChange={set('fallbacks')} /></div>
+        <label className="field"><span className="flabel">Display name</span><input className="input" value={f.display_name} onChange={set('display_name')} /></label>
+        <label className="field"><span className="flabel">Tier</span>
+          <select className="input" value={f.tier} onChange={set('tier')}><option>lite</option><option>standard</option><option>frontier</option></select></label>
+        <label className="field span2"><span className="flabel">Description</span><input className="input" value={f.description} onChange={set('description')} /></label>
+        <label className="field"><span className="flabel">Sort</span><input className="input" inputMode="numeric" value={f.sort} onChange={set('sort')} /></label>
+        <label className="field"><span className="flabel">Max output tokens</span><input className="input" inputMode="numeric" value={f.max_output} onChange={set('max_output')} /></label>
+        <label className="field span2"><span className="flabel">Fallback model IDs (comma-separated)</span><input className="input" value={f.fallbacks} onChange={set('fallbacks')} /></label>
       </div>
     </ActionDialog>
   )
@@ -118,9 +118,9 @@ function PriceDialog({ m, onClose, onDone }: { m: Model; onClose: () => void; on
         onDone()
       }}>
       <div className="form2 three">
-        <div className="field"><label>Input mc / 1k tok</label><input className="input" inputMode="numeric" value={inp} onChange={(e) => setIn(e.target.value.replace(/\D/g, ''))} /></div>
-        <div className="field"><label>Output mc / 1k tok</label><input className="input" inputMode="numeric" value={out} onChange={(e) => setOut(e.target.value.replace(/\D/g, ''))} /></div>
-        <div className="field"><label>Image mc</label><input className="input" inputMode="numeric" value={img} onChange={(e) => setImg(e.target.value.replace(/\D/g, ''))} /></div>
+        <label className="field"><span className="flabel">Input mc / 1k tok</span><input className="input" inputMode="numeric" value={inp} onChange={(e) => setIn(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="field"><span className="flabel">Output mc / 1k tok</span><input className="input" inputMode="numeric" value={out} onChange={(e) => setOut(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="field"><span className="flabel">Image mc</span><input className="input" inputMode="numeric" value={img} onChange={(e) => setImg(e.target.value.replace(/\D/g, ''))} /></label>
       </div>
       <details className="small">
         <summary>Price history ({hist.data?.items.length ?? 0})</summary>
@@ -140,9 +140,11 @@ const entLabel: Record<string, string> = {
   features: 'Features', tiers: 'Model tiers', upstreams: 'Upstreams', daily_allowance_mc: 'Daily allowance',
   concurrency: 'Concurrent requests', rpm: 'Requests / min', max_input_tokens: 'Max input tokens',
   images_per_day: 'Images / day', videos_per_day: 'Videos / day', weave_max: 'Weave models',
+  agents: 'Agents', devices: 'Devices', retention_days: 'History retention (days, 0 = forever)',
 }
-const fmtEnt = (k: string, v: unknown) =>
-  Array.isArray(v) ? (v.length ? v.join(', ') : '—') : k.endsWith('_mc') && typeof v === 'number' ? credits(v) + ' cr' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—')
+const fmtEnt = (k: string, v: unknown): string =>
+  Array.isArray(v) ? (v.length ? v.join(', ') : '—') :
+  v && typeof v === 'object' ? Object.entries(v).filter(([, on]) => on).map(([f]) => f).join(', ') || '—' : k.endsWith('_mc') && typeof v === 'number' ? credits(v) + ' cr' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—')
 
 function Plans() {
   const { can } = useAdmin()
@@ -209,14 +211,14 @@ function PlanEdit({ p, onClose, onDone }: { p: Plan; onClose: () => void; onDone
         onDone()
       }}>
       <div className="form2 three">
-        <div className="field"><label>Name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="field"><label>Price (৳ / month)</label><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-        <div className="field"><label>Monthly credits</label><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></div>
+        <label className="field"><span className="flabel">Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field"><span className="flabel">Price (৳ / month)</span><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label className="field"><span className="flabel">Monthly credits</span><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></label>
       </div>
-      <div className="field">
-        <label>Entitlements (JSON)</label>
+      <label className="field">
+        <span className="flabel">Entitlements (JSON)</span>
         <textarea className="input mono json-edit" rows={10} spellCheck={false} value={ent} onChange={(e) => setEnt(e.target.value)} />
-      </div>
+      </label>
       <label className="row small"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Offered to customers</label>
     </ActionDialog>
   )
@@ -259,10 +261,10 @@ function ProductEdit({ p, onClose, onDone }: { p: Product | null; onClose: () =>
         onDone()
       }}>
       <div className="form2">
-        <div className="field span2"><label>Pack ID</label><input className="input mono" value={id} disabled={!!p} onChange={(e) => setId(e.target.value.replace(/[^a-z0-9_]/g, ''))} /></div>
-        <div className="field"><label>Price (৳)</label><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-        <div className="field"><label>Credits</label><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></div>
-        <div className="field"><label>Valid for (days)</label><input className="input" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} /></div>
+        <label className="field span2"><span className="flabel">Pack ID</span><input className="input mono" value={id} disabled={!!p} onChange={(e) => setId(e.target.value.replace(/[^a-z0-9_]/g, ''))} /></label>
+        <label className="field"><span className="flabel">Price (৳)</span><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label className="field"><span className="flabel">Credits</span><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></label>
+        <label className="field"><span className="flabel">Valid for (days)</span><input className="input" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} /></label>
         <label className="row small" style={{ alignSelf: 'end' }}><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> On sale</label>
       </div>
     </ActionDialog>

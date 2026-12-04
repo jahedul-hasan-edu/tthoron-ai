@@ -111,3 +111,4 @@
   .tbl-wrap:not(.keep) .tbl:not(.matrix):not(.compact) td:empty { display: none; }
   .drawer { padding: 16px; }
 }
+.field > .flabel { font-size: 13px; font-weight: 500; color: var(--ink-muted); }

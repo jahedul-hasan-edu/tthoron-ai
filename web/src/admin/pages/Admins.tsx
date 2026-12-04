@@ -67,8 +67,8 @@ export default function Admins() {
         <ActionDialog title="Add an admin" dual onClose={() => setDlg(null)}
           onSubmit={(r) => run('/admins', { email, display_name: name, roles }, r, 'Admin created')}>
           <div className="form2">
-            <div className="field"><label>Email</label><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></div>
-            <div className="field"><label>Name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <label className="field"><span className="flabel">Email</span><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
+            <label className="field"><span className="flabel">Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
           </div>
           <RolePicker value={roles} onChange={setRoles} />
         </ActionDialog>

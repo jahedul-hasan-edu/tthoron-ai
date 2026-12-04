@@ -94,8 +94,8 @@ export default function Settings() {
           note={maint.enabled ? 'Clients show this message and stop sending requests.' : undefined}
           onClose={() => setMaint(null)} onSubmit={(r) => saveSetting('maintenance', maint, r)}>
           {maint.enabled && (
-            <div className="field"><label>Message for users</label>
-              <input className="input" value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} placeholder="We'll be back in 15 minutes." autoFocus /></div>
+            <label className="field"><span className="flabel">Message for users</span>
+              <input className="input" value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} placeholder="We'll be back in 15 minutes." autoFocus /></label>
           )}
         </ActionDialog>
       )}
@@ -105,7 +105,7 @@ export default function Settings() {
             if (!/^\d+\.\d+\.\d+$/.test(ver)) throw new Error('Use a version like 1.2.0')
             await saveSetting('min_app_version', ver, r)
           }}>
-          <div className="field"><label>Version</label><input className="input mono" value={ver} onChange={(e) => setVer(e.target.value)} autoFocus /></div>
+          <label className="field"><span className="flabel">Version</span><input className="input mono" value={ver} onChange={(e) => setVer(e.target.value)} autoFocus /></label>
         </ActionDialog>
       )}
     </div>

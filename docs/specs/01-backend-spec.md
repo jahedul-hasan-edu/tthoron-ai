@@ -13,7 +13,7 @@
 - Background jobs.
 - The admin API.
 
-**Out of scope:** the admin web UI, the marketing site, and the analytics warehouse (this spec covers only the export from it).
+**Out of scope:** the marketing site and the analytics warehouse (this spec covers only the export from it). The admin web console is in scope: the web app serves it at `/admin` as a lazily loaded part of the same React app, talking only to `/admin/v1` (see `backend/internal/modules/admin/SPEC.md`).
 
 **Design priorities, in order:**
 1. Correctness of money and credits.
@@ -397,7 +397,7 @@ type ChatStream interface {
 - Served from in-process cache with an ETag.
 
 ### 4.20 `admin` (BE-ADM)
-- `/admin/v1` sits on a **separate listener/port**, reachable only via VPN or zero-trust proxy. It uses OIDC SSO plus mandatory MFA.
+- `/admin/v1` sits on a **separate listener/port**, reachable only via VPN or zero-trust proxy (`ADMIN_ALLOWED_CIDRS`). It uses OIDC SSO plus mandatory MFA. Until an IdP exists, sign-in is email OTP followed by an authenticator app (TOTP, RFC 6238), enrolled on first sign-in.
 - **Roles:** `support | finance | trust_safety | catalog | superadmin`.
 - **Capabilities:** user search and suspend, credit adjust (**dual control above a threshold**), refunds, catalog and pricing (dual approval), kill switches, abuse queue, feature flags, and the audit log viewer.
 - Every admin action writes `audit_logs` (append-only, monthly partitions).

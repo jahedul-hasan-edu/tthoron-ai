@@ -8,9 +8,9 @@ gateway, streaming chat (SSE) with health guardrails, and usage summaries.
 
 ```powershell
 cd backend
-go run ./cmd/keygen            # paste the two lines into .env (see .env keys below)
+go run ./cmd/keygen            # paste the four lines into .env (see .env keys below)
 go run ./cmd/migrate up        # schema + seed (plans, models, prices, top-up packs)
-go run ./cmd/api               # http://localhost:8080
+go run ./cmd/api               # API on :8080, admin API on :9090
 ```
 
 Local Postgres used in development is a portable PostgreSQL 17 in `backend/.tools/pgsql`
@@ -34,8 +34,32 @@ Postgres on 5433 and Redis on 6380 instead.
 | `DB_MIGRATOR_DSN` | no | Migrations connection; defaults to `DB_DSN` |
 | `REDIS_URL` | prod | Empty in local → in-memory store (single instance only). Required outside local/dev |
 | `JWT_ED25519_SEED`, `OTP_PEPPER` | yes | From `go run ./cmd/keygen` |
+| `ADMIN_JWT_ED25519_SEED`, `ADMIN_TOTP_KEY` | yes | From `go run ./cmd/keygen`. Separate admin key ring; `ADMIN_TOTP_KEY` encrypts authenticator secrets, so rotating it forces every admin to re-enrol |
+| `ADMIN_ADDR` | no | Admin API listener, default `:9090`. Never expose it publicly |
+| `ADMIN_ALLOWED_CIDRS` | prod | Comma-separated networks allowed to reach the admin API (VPN / office). Required outside local/dev |
+| `ADMIN_DUAL_CREDITS_MC`, `ADMIN_DUAL_DAILY_CREDITS_MC`, `ADMIN_DUAL_REFUND_POISHA` | no | Dual-control thresholds: 1,000 credits per adjustment, 5,000 credits per admin per 24 h, ৳1,000 per refund |
 | `OPENROUTER_API_KEY`, `HF_TOKEN` | no | Empty → that upstream is served by the fake provider (`provider: "fake"`) |
 | `WEB_ORIGINS`, `WEB_URL`, `PUBLIC_URL` | no | CORS allowlist, checkout return URL, API public URL |
+
+## Admin console
+
+The web app serves an operator console at `/admin` backed by `/admin/v1` on `ADMIN_ADDR`. There is
+no self-signup; create the first admin from the command line:
+
+```powershell
+go run ./cmd/admin create --email you@example.com --roles superadmin --name "Your Name"
+go run ./cmd/admin list
+go run ./cmd/admin reset-totp --email you@example.com   # lost authenticator
+```
+
+Sign in at `http://localhost:5173/admin`: the email code (shown on screen in local), then scan the
+QR code with an authenticator app. Add a second admin from the console's **Admins** page; that
+needs another admin's approval, so for the very first pair create both with the CLI.
+
+Roles: `support`, `finance`, `trust_safety`, `catalog`, `superadmin`. Price, plan, top-up pack and
+role changes, credit adjustments over 1,000 credits and refunds over ৳1,000 wait in **Approvals**
+until a different admin approves them. Kill switches, suspensions, flags and settings apply at
+once. Everything is written to the append-only `audit_logs` table.
 
 ## Moving the database (Supabase or any cloud Postgres)
 
@@ -68,7 +92,8 @@ when many instances would exhaust `max_connections`. Behind a pooler, `statement
 | Payments | Idempotent intents, ৳5 minimum, exactly-once fulfilment, gateway fee captured. **Gateway is a local test checkout**; SSLCommerz/bKash/Nagad adapters: later |
 | Chat | SSE per 01 §6.3, reattach (`Last-Event-ID`), cancel, idempotent sends, entitlement + D-11, concurrency slots, RPM limits |
 | Safety | Keyword health/emergency guardrail; Llama Guard–class classifier: later |
-| Not yet | Images, video, documents, agents, Weave, admin API, River jobs, Redis Streams fan-out (in-process hub today), OpenAPI codegen |
+| Admin | Console at `/admin`: users, wallets and credit adjustments, payments and refunds, subscriptions, catalog (models, prices, plans, packs, kill switches), finance (FX, infra, margin), usage, flags and settings, approvals, audit log, admins. Email OTP + TOTP sign-in stands in for OIDC SSO. Refunds reverse credits only; real gateway refund calls come with the gateway adapters |
+| Not yet | Images, video, documents, agents, Weave, moderation queue, River jobs, Redis Streams fan-out (in-process hub today), OpenAPI codegen |
 
 Code layout is simplified to one package per module (`internal/modules/<m>`) instead of the
 `domain/app/infra/transport` split in README §3; the cross-module ports follow README §4–5.
