@@ -34,4 +34,12 @@
     <string name="thread_suggest_code_title">Explain code</string>
     <string name="thread_suggest_code_hint">a Kotlin function, step by step</string>
     <string name="thread_suggest_code_prompt">Explain a Kotlin function with code, step by step</string>
+    <string name="thread_attach_title">Add to chat</string>
+    <string name="thread_attach_camera">Camera</string>
+    <string name="thread_attach_photos">Photos</string>
+    <string name="thread_attach_files">Files</string>
+    <string name="thread_attach_remove">Remove %1$s</string>
+    <string name="thread_attach_photo_name">Camera photo</string>
+    <string name="thread_offline">You’re offline</string>
+    <string name="thread_offline_hint">Reconnect to send. Your message is kept.</string>
 </resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agents_title">Agents</string>
+    <string name="agents_search">Search agents</string>
+    <string name="agents_all">All</string>
+    <string name="agents_uses">%1$s chats</string>
+    <string name="agents_start">Start chat</string>
+    <string name="agents_none">No agents match your search</string>
+</resources>

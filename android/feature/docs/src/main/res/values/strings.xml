@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="docs_title">Docs</string>
+    <string name="docs_add">Add a document</string>
+    <string name="docs_types">PDF, Word or text · up to 20 MB</string>
+    <string name="docs_placeholder">Ask about this document</string>
+    <string name="docs_hint">Try: summarize it in 5 bullet points</string>
+    <string name="docs_remove">Remove document</string>
+    <string name="docs_default_question">Summarize this document in 5 bullet points.</string>
+</resources>

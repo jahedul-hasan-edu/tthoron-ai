@@ -1,6 +1,7 @@
 package ai.tthoron.feature.thread
 
 import ai.tthoron.core.domain.ChatRepository
+import ai.tthoron.core.domain.ConnectivityMonitor
 import ai.tthoron.core.model.ChatMessage
 import ai.tthoron.core.model.ChatModel
 import ai.tthoron.core.model.MessageStatus
@@ -30,6 +31,7 @@ data class ThreadUiState(
     val model: ChatModel? = null,
     val models: List<ChatModel> = emptyList(),
     val feedback: Map<String, Boolean> = emptyMap(),
+    val offline: Boolean = false,
 ) {
     val isGenerating: Boolean get() = messages.lastOrNull()?.status == MessageStatus.Streaming
     val isEmpty: Boolean get() = messages.isEmpty()
@@ -40,6 +42,7 @@ data class ThreadUiState(
 class ThreadViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val chat: ChatRepository,
+    connectivity: ConnectivityMonitor,
 ) : ViewModel() {
 
     private val conversationId = MutableStateFlow(savedStateHandle.toRoute<ThreadRoute>().conversationId)
@@ -49,9 +52,9 @@ class ThreadViewModel @Inject constructor(
     private val messages = conversationId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else chat.messages(id) }
 
     val uiState: StateFlow<ThreadUiState> = combine(
-        conversationId, messages, draft, combine(chat.selectedModel, chat.models, ::Pair), feedback,
-    ) { id, msgs, text, (model, models), votes ->
-        ThreadUiState(id, msgs, text, model, models, votes)
+        conversationId, messages, draft, combine(chat.selectedModel, chat.models, ::Pair), combine(feedback, connectivity.isOnline, ::Pair),
+    ) { id, msgs, text, (model, models), (votes, online) ->
+        ThreadUiState(id, msgs, text, model, models, votes, offline = !online)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadUiState(conversationId = conversationId.value))
 
     fun onDraftChange(text: String) {
@@ -60,7 +63,7 @@ class ThreadViewModel @Inject constructor(
 
     fun send(text: String = draft.value) {
         val message = text.trim()
-        if (message.isEmpty() || uiState.value.isGenerating) return
+        if (message.isEmpty() || uiState.value.isGenerating || uiState.value.offline) return
         draft.value = ""
         viewModelScope.launch {
             val id = conversationId.value ?: chat.createConversation(message).also { conversationId.value = it }

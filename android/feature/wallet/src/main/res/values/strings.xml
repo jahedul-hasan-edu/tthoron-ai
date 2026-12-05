@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallet_title">Wallet</string>
+    <string name="wallet_credits">credits</string>
+    <string name="wallet_used_month">%1$s used this month</string>
+    <string name="wallet_top_up">Top up</string>
+    <string name="wallet_top_up_cta">Top up %1$s credits · ৳%2$s</string>
+    <string name="wallet_history">History</string>
+    <string name="wallet_refunded">Refunded</string>
+    <string name="wallet_pay_with">Pay with</string>
+    <string name="wallet_bkash">bKash</string>
+    <string name="wallet_nagad">Nagad</string>
+    <string name="wallet_card">Debit or credit card</string>
+    <string name="wallet_processing">Waiting for %1$s…</string>
+    <string name="wallet_success_title">Payment successful</string>
+    <string name="wallet_success_body">%1$s credits were added to your wallet.</string>
+    <string name="wallet_fail_title">Payment didn\'t go through</string>
+    <string name="wallet_fail_body">You haven\'t been charged. Try again or pick another method.</string>
+    <string name="wallet_done">Done</string>
+    <string name="wallet_retry">Retry</string>
+    <string name="wallet_change_method">Use another method</string>
+    <string name="wallet_selected_cd">Selected</string>
+</resources>

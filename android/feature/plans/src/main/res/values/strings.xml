@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plans_title">Plans</string>
+    <string name="plans_monthly">Monthly</string>
+    <string name="plans_yearly">Yearly</string>
+    <string name="plans_save">Save 20%</string>
+    <string name="plans_popular">Popular</string>
+    <string name="plans_current">Current plan</string>
+    <string name="plans_per_month">/month</string>
+    <string name="plans_per_year">/year</string>
+    <string name="plans_free_price">Free</string>
+    <string name="plans_upgrade">Upgrade to %1$s</string>
+    <string name="plans_switch">Switch to %1$s</string>
+    <string name="plans_is_current">You\'re on %1$s</string>
+    <string name="plans_restore">Restore purchase</string>
+    <string name="plans_done">You\'re now on %1$s</string>
+</resources>

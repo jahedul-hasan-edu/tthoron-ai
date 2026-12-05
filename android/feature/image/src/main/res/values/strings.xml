@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_title">Images</string>
+    <string name="image_placeholder">Describe an image</string>
+    <string name="image_style_photo">Photo</string>
+    <string name="image_style_illustration">Illustration</string>
+    <string name="image_style_3d">3D</string>
+    <string name="image_style_sketch">Sketch</string>
+    <string name="image_cost">%1$d credits for 2 images</string>
+    <string name="image_empty">Your images will appear here</string>
+    <string name="image_generating">Generating…</string>
+    <string name="image_not_enough">Not enough credits. Top up to keep creating.</string>
+    <string name="image_top_up">Top up</string>
+</resources>

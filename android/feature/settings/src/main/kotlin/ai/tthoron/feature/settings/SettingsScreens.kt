@@ -42,9 +42,7 @@ import java.text.NumberFormat
 /** Account hub (04 §9.14). Rows for features not built yet route to [onComingSoon]. */
 @Composable
 internal fun AccountScreen(
-    onBack: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onComingSoon: () -> Unit,
+    actions: AccountActions,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -55,7 +53,7 @@ internal fun AccountScreen(
     val divider = @Composable { HorizontalDivider(color = colors.outline, modifier = Modifier.padding(start = 54.dp)) }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        KBackTopBar(stringResource(R.string.settings_account), onBack, scrolled = scroll.value > 0)
+        KBackTopBar(stringResource(R.string.settings_account), actions.onBack, scrolled = scroll.value > 0)
         Column(
             verticalArrangement = Arrangement.spacedBy(KSpacing.lg),
             modifier = Modifier
@@ -77,33 +75,33 @@ internal fun AccountScreen(
             }
 
             KSettingsGroup {
-                KSettingsRow(KIcons.Plan, stringResource(R.string.settings_plan), onComingSoon, value = account?.plan)
+                KSettingsRow(KIcons.Plan, stringResource(R.string.settings_plan), actions.onOpenPlans, value = account?.plan)
                 divider()
                 KSettingsRow(
                     KIcons.Wallet,
                     stringResource(R.string.settings_wallet),
-                    onComingSoon,
+                    actions.onOpenWallet,
                     trailing = { KCreditsPill(NumberFormat.getIntegerInstance().format(credits), low = credits < 100) },
                 )
                 divider()
-                KSettingsRow(KIcons.Usage, stringResource(R.string.settings_usage), onComingSoon)
+                KSettingsRow(KIcons.Usage, stringResource(R.string.settings_usage), actions.onOpenUsage)
             }
             KSettingsGroup {
-                KSettingsRow(KIcons.Personalize, stringResource(R.string.settings_personalization), onComingSoon)
+                KSettingsRow(KIcons.Personalize, stringResource(R.string.settings_personalization), actions.onComingSoon)
                 divider()
-                KSettingsRow(KIcons.Appearance, stringResource(R.string.settings_appearance), onOpenAppearance, value = stringResource(state.themeMode.label()))
+                KSettingsRow(KIcons.Appearance, stringResource(R.string.settings_appearance), actions.onOpenAppearance, value = stringResource(state.themeMode.label()))
                 divider()
-                KSettingsRow(KIcons.Language, stringResource(R.string.settings_language), onComingSoon)
+                KSettingsRow(KIcons.Language, stringResource(R.string.settings_language), actions.onComingSoon)
                 divider()
-                KSettingsRow(KIcons.Notifications, stringResource(R.string.settings_notifications), onComingSoon)
+                KSettingsRow(KIcons.Notifications, stringResource(R.string.settings_notifications), actions.onComingSoon)
             }
             KSettingsGroup {
-                KSettingsRow(KIcons.Help, stringResource(R.string.settings_help), onComingSoon)
+                KSettingsRow(KIcons.Help, stringResource(R.string.settings_help), actions.onComingSoon)
                 divider()
-                KSettingsRow(KIcons.About, stringResource(R.string.settings_about), onComingSoon)
+                KSettingsRow(KIcons.About, stringResource(R.string.settings_about), actions.onComingSoon)
             }
             KSettingsGroup {
-                KSettingsRow(KIcons.SignOut, stringResource(R.string.settings_sign_out), onComingSoon, destructive = true)
+                KSettingsRow(KIcons.SignOut, stringResource(R.string.settings_sign_out), viewModel::signOut, destructive = true)
             }
         }
     }

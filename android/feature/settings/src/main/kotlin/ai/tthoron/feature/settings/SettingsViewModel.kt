@@ -2,6 +2,7 @@ package ai.tthoron.feature.settings
 
 import ai.tthoron.core.domain.AccountRepository
 import ai.tthoron.core.domain.AppSettingsRepository
+import ai.tthoron.core.domain.AuthRepository
 import ai.tthoron.core.model.Account
 import ai.tthoron.core.model.ThemeMode
 import androidx.lifecycle.ViewModel
@@ -20,6 +21,7 @@ data class SettingsUiState(val account: Account? = null, val themeMode: ThemeMod
 class SettingsViewModel @Inject constructor(
     accounts: AccountRepository,
     private val settings: AppSettingsRepository,
+    private val auth: AuthRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<SettingsUiState> = combine(accounts.account, settings.themeMode, ::SettingsUiState)
@@ -27,5 +29,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settings.setThemeMode(mode) }
+    }
+
+    /** The shell watches the session and returns to Sign in. */
+    fun signOut() {
+        viewModelScope.launch { auth.signOut() }
     }
 }

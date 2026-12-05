@@ -121,6 +121,8 @@ internal fun ThreadScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var showModels by rememberSaveable { mutableStateOf(false) }
+    var showAttach by remember { mutableStateOf(false) }
+    var attachments by remember { mutableStateOf(emptyList<Attachment>()) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -169,6 +171,9 @@ internal fun ThreadScreen(
         ) {
             ModelTitle(name = state.model?.name.orEmpty(), onClick = { showModels = true })
         }
+        androidx.compose.animation.AnimatedVisibility(visible = state.offline) {
+            ai.tthoron.core.designsystem.component.KOfflineBanner(stringResource(R.string.thread_offline))
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (state.isEmpty) {
@@ -209,19 +214,42 @@ internal fun ThreadScreen(
             }
         }
 
+        if (attachments.isNotEmpty()) {
+            AttachmentChips(attachments, onRemove = { attachments = attachments - it }, modifier = Modifier.padding(top = KSpacing.xs))
+        }
         KComposer(
             value = state.draft,
             onValueChange = onDraftChange,
             placeholder = stringResource(R.string.thread_placeholder),
             isGenerating = state.isGenerating,
-            onSend = onSend,
+            onSend = {
+                // Until upload exists, attachments travel as header lines so the reply can refer to them.
+                if (attachments.isNotEmpty()) {
+                    onDraftChange(attachments.joinToString("\n", postfix = "\n\n") { "Attached: ${it.name}" } + state.draft)
+                    attachments = emptyList()
+                }
+                onSend()
+            },
             onStop = onStop,
-            onAttach = onComingSoon,
+            onAttach = { showAttach = true },
             onVoice = onComingSoon,
             costHint = state.model?.creditsPerMessage?.takeIf { it > 1 }?.let { stringResource(R.string.thread_cost_hint, it) },
+            // Offline: keep typing allowed so the draft survives, but block sending.
+            enabled = !state.offline,
+            helperText = if (state.offline) stringResource(R.string.thread_offline_hint) else null,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(start = KSpacing.md, end = KSpacing.md, bottom = KSpacing.sm, top = KSpacing.xs),
+        )
+    }
+
+    if (showAttach) {
+        AttachSheet(
+            onPicked = {
+                attachments = (attachments + it).distinctBy { a -> a.uri ?: a.name }
+                showAttach = false
+            },
+            onDismiss = { showAttach = false },
         )
     }
 

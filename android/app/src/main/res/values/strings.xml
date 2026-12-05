@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">Tthoron</string>
     <string name="coming_soon">Coming soon</string>
+    <string name="update_title">Time to update</string>
+    <string name="update_body">This version of Tthoron is no longer supported. Update to keep chatting.</string>
+    <string name="update_action">Update</string>
+    <string name="maintenance_title">We’ll be right back</string>
+    <string name="maintenance_body">Tthoron is down for scheduled maintenance. Your chats and credits are safe.</string>
+    <string name="maintenance_action">Try again</string>
 </resources>

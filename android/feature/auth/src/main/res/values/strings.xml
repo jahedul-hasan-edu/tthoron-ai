@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_welcome">Welcome to Tthoron</string>
+    <string name="auth_subtitle">Sign in to save your chats and credits</string>
+    <string name="auth_google">Continue with Google</string>
+    <string name="auth_phone">Continue with phone</string>
+    <string name="auth_terms_prefix">By continuing you agree to our</string>
+    <string name="auth_terms">Terms</string>
+    <string name="auth_privacy">Privacy Policy</string>
+    <string name="auth_and">and</string>
+    <string name="auth_phone_title">Enter your phone number</string>
+    <string name="auth_phone_body">We\'ll text you a 6-digit code.</string>
+    <string name="auth_phone_label">Phone number</string>
+    <string name="auth_continue">Continue</string>
+    <string name="auth_otp_title">Enter the code</string>
+    <string name="auth_otp_body">Sent to +880 %1$s</string>
+    <string name="auth_otp_label">6-digit code</string>
+    <string name="auth_otp_demo_hint">Demo build: use 123456</string>
+    <string name="auth_verify">Verify</string>
+    <string name="auth_resend">Resend code</string>
+    <string name="auth_resend_in">Resend code in %1$ds</string>
+    <string name="auth_error_phone">Enter a valid Bangladeshi mobile number</string>
+    <string name="auth_error_code">That code isn\'t right. Try again.</string>
+    <string name="auth_error_rate">Too many attempts. Try again in a moment.</string>
+    <string name="auth_error_network">Couldn\'t connect. Check your internet.</string>
+    <string name="auth_back">Back</string>
+</resources>

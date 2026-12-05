@@ -21,4 +21,6 @@
     <string name="desk_delete_body">“%1$s” will be removed from your history.</string>
     <string name="desk_open_account">Open account</string>
     <string name="desk_clear_search">Clear search</string>
+    <string name="desk_workspaces">Workspaces</string>
+    <string name="desk_lens">Lens</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
@@ -84,6 +85,7 @@ object KIcons {
 
     val Image: ImageVector = Icons.Outlined.Image
     val Docs: ImageVector = Icons.Outlined.Description
+    val Lens: ImageVector = Icons.Outlined.CenterFocusWeak
     val Agents: ImageVector = Icons.Outlined.SmartToy
     val Library: ImageVector = Icons.Outlined.PhotoLibrary
     val Workspace: ImageVector = Icons.Outlined.Folder

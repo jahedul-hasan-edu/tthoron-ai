@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_title">Workspaces</string>
+    <string name="workspace_chats">%1$d chats</string>
+    <string name="workspace_instructions">Instructions</string>
+    <string name="workspace_files">Files</string>
+    <string name="workspace_no_files">No files yet</string>
+    <string name="workspace_chats_header">Chats</string>
+    <string name="workspace_new">New workspace</string>
+</resources>

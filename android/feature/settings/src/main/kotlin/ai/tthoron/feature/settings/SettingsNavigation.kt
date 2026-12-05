@@ -5,11 +5,16 @@ import ai.tthoron.core.navigation.AppearanceRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 
-fun NavGraphBuilder.settingsScreens(
-    onBack: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onComingSoon: () -> Unit,
-) {
-    composable<AccountRoute> { AccountScreen(onBack = onBack, onOpenAppearance = onOpenAppearance, onComingSoon = onComingSoon) }
-    composable<AppearanceRoute> { AppearanceScreen(onBack = onBack) }
+class AccountActions(
+    val onBack: () -> Unit,
+    val onOpenAppearance: () -> Unit,
+    val onOpenPlans: () -> Unit,
+    val onOpenWallet: () -> Unit,
+    val onOpenUsage: () -> Unit,
+    val onComingSoon: () -> Unit,
+)
+
+fun NavGraphBuilder.settingsScreens(actions: AccountActions) {
+    composable<AccountRoute> { AccountScreen(actions) }
+    composable<AppearanceRoute> { AppearanceScreen(onBack = actions.onBack) }
 }

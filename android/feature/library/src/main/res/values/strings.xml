@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Library</string>
+    <string name="library_all">All</string>
+    <string name="library_images">Images</string>
+    <string name="library_files">Files</string>
+    <string name="library_empty">Images you create and files you add show up here</string>
+    <string name="library_close">Close</string>
+</resources>

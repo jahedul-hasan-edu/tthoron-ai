@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lens_close">Close</string>
+    <string name="lens_shutter">Take photo</string>
+    <string name="lens_gallery">Choose from photos</string>
+    <string name="lens_flash_on">Turn flash off</string>
+    <string name="lens_flash_off">Turn flash on</string>
+    <string name="lens_permission_title">Allow camera access</string>
+    <string name="lens_permission_body">Lens uses the camera to read text, translate signs and answer questions about what you see.</string>
+    <string name="lens_permission_action">Allow camera</string>
+    <string name="lens_settings_action">Open settings</string>
+    <string name="lens_hint">Point at text, a product or a problem</string>
+    <string name="lens_question">What is in this photo? Explain it simply.</string>
+    <string name="lens_photo_name">Lens photo</string>
+    <string name="lens_error">Couldn\'t take the photo. Try again.</string>
+</resources>

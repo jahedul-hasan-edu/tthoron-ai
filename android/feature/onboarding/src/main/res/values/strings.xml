@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_1_title">Ask anything, get answers</string>
+    <string name="onboarding_1_body">Write, learn, plan and code with an assistant that understands you.</string>
+    <string name="onboarding_2_title">Create images and read documents</string>
+    <string name="onboarding_2_body">Turn ideas into pictures and get quick summaries of any file.</string>
+    <string name="onboarding_3_title">Pay only for what you use</string>
+    <string name="onboarding_3_body">Start free, then top up credits with bKash, Nagad or card.</string>
+    <string name="onboarding_page_cd">Page %1$d of %2$d</string>
+</resources>

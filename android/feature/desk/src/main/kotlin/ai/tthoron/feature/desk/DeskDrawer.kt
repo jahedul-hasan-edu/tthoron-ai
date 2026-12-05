@@ -60,7 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
 
-enum class ExploreDestination { Images, Docs, Agents, Library }
+enum class ExploreDestination { Images, Docs, Lens, Agents, Library, Workspaces }
 
 /** Side drawer (04 §9.8): search, explore, grouped history, account footer. */
 @Composable
@@ -100,8 +100,10 @@ fun DeskDrawerSheet(
                 if (state.query.isBlank()) {
                     item { ExploreRow(KIcons.Image, stringResource(R.string.desk_images)) { onExplore(ExploreDestination.Images) } }
                     item { ExploreRow(KIcons.Docs, stringResource(R.string.desk_docs)) { onExplore(ExploreDestination.Docs) } }
+                    item { ExploreRow(KIcons.Lens, stringResource(R.string.desk_lens)) { onExplore(ExploreDestination.Lens) } }
                     item { ExploreRow(KIcons.Agents, stringResource(R.string.desk_agents)) { onExplore(ExploreDestination.Agents) } }
                     item { ExploreRow(KIcons.Library, stringResource(R.string.desk_library)) { onExplore(ExploreDestination.Library) } }
+                    item { ExploreRow(KIcons.Workspace, stringResource(R.string.desk_workspaces)) { onExplore(ExploreDestination.Workspaces) } }
                     item { HorizontalDivider(color = colors.outline, modifier = Modifier.padding(vertical = KSpacing.sm, horizontal = KSpacing.sm)) }
                 }
                 if (state.isEmpty && state.query.isNotBlank()) {
