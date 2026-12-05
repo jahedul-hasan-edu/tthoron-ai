@@ -198,7 +198,7 @@ internal fun ThreadScreen(
                         )
                     }
                 }
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = notAtBottom,
                     enter = fadeIn(),
                     exit = fadeOut(),

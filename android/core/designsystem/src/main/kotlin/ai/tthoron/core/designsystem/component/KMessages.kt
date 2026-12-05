@@ -65,12 +65,13 @@ fun KUserMessage(
     val view = LocalView.current
     var menuOpen by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        val bubbleMax = maxWidth * 0.8f
         Box {
             Surface(
                 shape = KShapes.userBubble,
                 color = colors.surfaceVariant,
                 modifier = Modifier
-                    .widthIn(max = maxWidth * 0.8f)
+                    .widthIn(max = bubbleMax)
                     .clip(KShapes.userBubble)
                     .combinedClickable(
                         onClick = {},
