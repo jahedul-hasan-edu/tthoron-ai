@@ -67,7 +67,7 @@ fun KCreditsPill(
     val cd = stringResource(R.string.ds_credits_cd, amount)
     Surface(
         shape = KShapes.pill,
-        color = colors.surfaceVariant,
+        color = colors.surfaceContainerHigh,
         modifier = modifier
             .clip(KShapes.pill)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)

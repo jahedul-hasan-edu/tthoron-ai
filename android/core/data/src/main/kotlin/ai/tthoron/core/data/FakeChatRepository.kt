@@ -58,7 +58,12 @@ class FakeChatRepository @Inject constructor(
 
     override suspend fun createConversation(firstMessage: String): String {
         val id = UUID.randomUUID().toString()
-        val title = firstMessage.lineSequence().first().take(40).ifBlank { "New chat" }
+        val firstLine = firstMessage.lineSequence().first().trim()
+        val title = when {
+            firstLine.isEmpty() -> "New chat"
+            firstLine.length <= 40 -> firstLine
+            else -> firstLine.take(40).substringBeforeLast(' ').trimEnd(',', '.') + "…"
+        }
         convs.update { listOf(Conversation(id, title, System.currentTimeMillis())) + it }
         return id
     }
