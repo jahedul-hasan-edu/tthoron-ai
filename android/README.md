@@ -2,6 +2,18 @@
 
 > Status: **Draft v0.1** · 2026-11-25 · Parent spec: [`docs/specs/02-mobile-app-spec.md`](../docs/specs/02-mobile-app-spec.md) · API: [`docs/specs/01-backend-spec.md` §6](../docs/specs/01-backend-spec.md#6-api-contract) and [`api/`](../api/SPEC.md)
 
+## 0. Getting started (first UI slice)
+
+What exists now: build-logic convention plugins, `:app`, `:core:{model, domain, data, datastore, navigation, designsystem, ui}`, `:feature:{desk, thread, settings}`. The look follows [`docs/specs/04-mobile-ui-spec.md`](../docs/specs/04-mobile-ui-spec.md). Chat runs on `FakeChatRepository` (simulated streaming) until `:core:network` exists.
+
+1. Install Android Studio (bundles JDK 17+, Android SDK 36, Gradle).
+2. *File → Open* the `android/` folder. Studio downloads Gradle 8.14.3 from `gradle/wrapper/gradle-wrapper.properties`. To add the wrapper jar/scripts, run `gradle wrapper` once or let Studio create them.
+3. Run the `app` configuration on an emulator or device (API 26+).
+
+Tests: `./gradlew :core:ui:testDebugUnitTest`.
+
+Known gaps versus the module specs: Inter / Noto Sans Bengali / JetBrains Mono and Material Symbols are not bundled yet (system fonts and Material Icons are used). There are no flavors, no Proto DataStore and no Bangla strings, and editing a message doesn't create a branch.
+
 ## 1. How these specs work
 
 - `docs/specs/02-*` covers the **what and why**: design language, UX principles, budgets.

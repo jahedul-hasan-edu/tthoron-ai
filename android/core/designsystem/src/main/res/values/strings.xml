@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_send">Send</string>
+    <string name="ds_stop">Stop generating</string>
+    <string name="ds_attach">Add attachment</string>
+    <string name="ds_voice_input">Voice input</string>
+    <string name="ds_copy">Copy</string>
+    <string name="ds_copied">Copied</string>
+    <string name="ds_good_response">Good response</string>
+    <string name="ds_bad_response">Bad response</string>
+    <string name="ds_regenerate">Regenerate</string>
+    <string name="ds_share">Share</string>
+    <string name="ds_scroll_to_bottom">Scroll to latest</string>
+    <string name="ds_back">Back</string>
+    <string name="ds_credits_cd">%1$s credits</string>
+    <string name="ds_generating">Generating response</string>
+</resources>

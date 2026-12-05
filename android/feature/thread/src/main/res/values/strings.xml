@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thread_greeting">What can I help with?</string>
+    <string name="thread_placeholder">Message Tthoron</string>
+    <string name="thread_open_menu">Open menu</string>
+    <string name="thread_new_chat">New chat</string>
+    <string name="thread_choose_model">Choose model, current %1$s</string>
+    <string name="thread_more">More options</string>
+    <string name="thread_delete_chat">Delete chat</string>
+    <string name="thread_delete_title">Delete chat?</string>
+    <string name="thread_delete_body">This chat will be removed from your history.</string>
+    <string name="thread_delete">Delete</string>
+    <string name="thread_cancel">Cancel</string>
+    <string name="thread_copy">Copy</string>
+    <string name="thread_edit">Edit</string>
+    <string name="thread_stopped">Stopped</string>
+    <string name="thread_error">Something went wrong</string>
+    <string name="thread_retry">Retry</string>
+    <string name="thread_thinking">Thinking…</string>
+    <string name="thread_models_title">Model</string>
+    <string name="thread_model_cost">%1$d credits / message</string>
+    <string name="thread_upgrade">Upgrade</string>
+    <string name="thread_cost_hint">~%1$d</string>
+
+    <string name="thread_suggest_image_title">Create an image</string>
+    <string name="thread_suggest_image_hint">for my café\'s menu</string>
+    <string name="thread_suggest_image_prompt">Create an image for my café\'s menu</string>
+    <string name="thread_suggest_summary_title">Summarize text</string>
+    <string name="thread_suggest_summary_hint">into key bullet points</string>
+    <string name="thread_suggest_summary_prompt">Summarize this into key bullet points</string>
+    <string name="thread_suggest_write_title">Help me write</string>
+    <string name="thread_suggest_write_hint">a polite email to my landlord</string>
+    <string name="thread_suggest_write_prompt">Help me write a polite email to my landlord</string>
+    <string name="thread_suggest_code_title">Explain code</string>
+    <string name="thread_suggest_code_hint">a Kotlin function, step by step</string>
+    <string name="thread_suggest_code_prompt">Explain a Kotlin function with code, step by step</string>
+</resources>

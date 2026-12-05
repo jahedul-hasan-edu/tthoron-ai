@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_account">Account</string>
+    <string name="settings_plan">Plan</string>
+    <string name="settings_wallet">Wallet &amp; credits</string>
+    <string name="settings_usage">Usage</string>
+    <string name="settings_personalization">Personalization</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_about">About</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_plan_badge">%1$s plan</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_system_hint">Match your device</string>
+</resources>
