@@ -67,7 +67,8 @@ internal class OnboardingViewModel @Inject constructor(private val session: Sess
 
 private data class Panel(val icon: ImageVector, @StringRes val title: Int, @StringRes val body: Int)
 
-private val panels = listOf(
+@Composable
+private fun panels() = listOf(
     Panel(KIcons.Idea, R.string.onboarding_1_title, R.string.onboarding_1_body),
     Panel(KIcons.Image, R.string.onboarding_2_title, R.string.onboarding_2_body),
     Panel(KIcons.Credits, R.string.onboarding_3_title, R.string.onboarding_3_body),
@@ -77,6 +78,7 @@ private val panels = listOf(
 @Composable
 internal fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val colors = KTheme.colors
+    val panels = panels()
     val pager = rememberPagerState { panels.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == panels.lastIndex

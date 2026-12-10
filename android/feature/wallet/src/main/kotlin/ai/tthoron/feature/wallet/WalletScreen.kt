@@ -34,10 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.rounded.SouthWest
-import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -187,7 +183,7 @@ private fun TransactionRow(tx: WalletTransaction) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = KSpacing.md)) {
         Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
             Icon(
-                if (incoming) Icons.Rounded.SouthWest else Icons.Rounded.NorthEast,
+                if (incoming) KIcons.Incoming else KIcons.Outgoing,
                 contentDescription = null,
                 tint = if (incoming) colors.success else colors.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -257,7 +253,7 @@ private fun MethodBadge(method: PaymentMethod) {
     }
     Box(Modifier.size(40.dp).background(bg, KShapes.small), contentAlignment = Alignment.Center) {
         if (text != null) Text(text, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-        else Icon(Icons.Outlined.CreditCard, contentDescription = null, tint = KTheme.colors.onBackground)
+        else Icon(KIcons.Card, contentDescription = null, tint = KTheme.colors.onBackground)
     }
 }
 

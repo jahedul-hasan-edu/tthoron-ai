@@ -38,6 +38,8 @@ type Config struct {
 		MaxConns    int32
 	}
 	RedisURL string
+	// StateStore picks the ephemeral-state backend when REDIS_URL is empty: "postgres" (default) or "memory" (local/dev only).
+	StateStore string
 
 	JWT struct {
 		KID  string
@@ -57,6 +59,21 @@ type Config struct {
 		DualRefundPsh  int64
 	}
 
+	// Mail sends OTP codes by email (Resend). Required outside local/dev.
+	Mail struct {
+		ResendKey string
+		From      string
+	}
+	// Phone delivers OTP codes by SMS (sms.net.bd) and WhatsApp (Cloud API). Each channel is on only when configured.
+	Phone struct {
+		SMSNetBDKey string
+		SMSSenderID string
+		WAToken     string
+		WAPhoneID   string
+		WATemplate  string
+		WALang      string
+		DailyLimit  int
+	}
 	Providers struct {
 		OpenRouterKey  string
 		OpenRouterBase string
@@ -86,6 +103,7 @@ func Load() (Config, error) {
 	}
 	c.DB.Pooler = mode
 	c.RedisURL = os.Getenv("REDIS_URL")
+	c.StateStore = get("STATE_STORE", "postgres")
 
 	c.JWT.KID = get("JWT_ACTIVE_KID", "k1")
 	if seed := os.Getenv("JWT_ED25519_SEED"); seed != "" {
@@ -135,6 +153,15 @@ func Load() (Config, error) {
 	c.Admin.DualDailyMC = int64(getInt("ADMIN_DUAL_DAILY_CREDITS_MC", 5_000_000))
 	c.Admin.DualRefundPsh = int64(getInt("ADMIN_DUAL_REFUND_POISHA", 100_000))
 
+	c.Mail.ResendKey = os.Getenv("RESEND_API_KEY")
+	c.Mail.From = os.Getenv("MAIL_FROM")
+	c.Phone.SMSNetBDKey = os.Getenv("SMSNETBD_API_KEY")
+	c.Phone.SMSSenderID = os.Getenv("SMSNETBD_SENDER_ID")
+	c.Phone.WAToken = os.Getenv("WHATSAPP_TOKEN")
+	c.Phone.WAPhoneID = os.Getenv("WHATSAPP_PHONE_NUMBER_ID")
+	c.Phone.WATemplate = os.Getenv("WHATSAPP_OTP_TEMPLATE")
+	c.Phone.WALang = get("WHATSAPP_OTP_LANG", "en_US")
+	c.Phone.DailyLimit = getInt("OTP_PHONE_DAILY_LIMIT", 1000)
 	c.Providers.OpenRouterKey = os.Getenv("OPENROUTER_API_KEY")
 	c.Providers.OpenRouterBase = get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 	c.Providers.HFToken = os.Getenv("HF_TOKEN")
@@ -147,8 +174,14 @@ func (c Config) validate() error {
 	if c.DB.DSN == "" {
 		errs = append(errs, "DB_DSN is required")
 	}
-	if c.RedisURL == "" && !c.IsLocal() {
-		errs = append(errs, "REDIS_URL is required outside local/dev (the in-memory store is single-instance)")
+	switch c.StateStore {
+	case "postgres":
+	case "memory":
+		if c.RedisURL == "" && !c.IsLocal() {
+			errs = append(errs, "STATE_STORE=memory is local/dev only (state is lost on restart); use postgres or set REDIS_URL")
+		}
+	default:
+		errs = append(errs, "STATE_STORE must be postgres or memory")
 	}
 	if c.JWT.Priv == nil {
 		errs = append(errs, "JWT_ED25519_SEED is required (run: go run ./cmd/keygen)")
@@ -158,6 +191,15 @@ func (c Config) validate() error {
 	}
 	if c.Admin.Priv == nil || c.Admin.TOTPKey == nil {
 		errs = append(errs, "ADMIN_JWT_ED25519_SEED and ADMIN_TOTP_KEY are required (run: go run ./cmd/keygen)")
+	}
+	if !c.IsLocal() && (c.Mail.ResendKey == "" || c.Mail.From == "") {
+		errs = append(errs, "RESEND_API_KEY and MAIL_FROM are required outside local/dev (sign-in codes are sent by email)")
+	}
+	if c.Mail.ResendKey != "" && c.Mail.From == "" {
+		errs = append(errs, "MAIL_FROM is required when RESEND_API_KEY is set (e.g. Tthoron AI <login@mail.example.com>)")
+	}
+	if wa := []string{c.Phone.WAToken, c.Phone.WAPhoneID, c.Phone.WATemplate}; (wa[0] != "" || wa[1] != "" || wa[2] != "") && (wa[0] == "" || wa[1] == "" || wa[2] == "") {
+		errs = append(errs, "WhatsApp OTP needs all of WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE")
 	}
 	if !c.IsLocal() && len(c.Admin.AllowedCIDRs) == 0 {
 		errs = append(errs, "ADMIN_ALLOWED_CIDRS is required outside local/dev")

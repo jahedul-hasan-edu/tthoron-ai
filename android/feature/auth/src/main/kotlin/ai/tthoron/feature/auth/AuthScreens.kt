@@ -1,11 +1,15 @@
 package ai.tthoron.feature.auth
 
+import ai.tthoron.core.designsystem.icon.KIcons
 import ai.tthoron.core.designsystem.component.KBackTopBar
 import ai.tthoron.core.designsystem.component.KPrimaryButton
 import ai.tthoron.core.designsystem.theme.KShapes
 import ai.tthoron.core.designsystem.theme.KSpacing
 import ai.tthoron.core.designsystem.theme.KTheme
+import ai.tthoron.core.designsystem.brand.TthoronMark
+import ai.tthoron.core.designsystem.brand.TthoronWordmark
 import ai.tthoron.core.model.AuthError
+import ai.tthoron.core.model.OtpChannel
 import ai.tthoron.core.navigation.OtpRoute
 import ai.tthoron.core.navigation.PhoneSignInRoute
 import ai.tthoron.core.navigation.SignInRoute
@@ -32,12 +36,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +62,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 
 /** Sign-in graph (04 §9.3). Success flips the session; the shell then routes to chat. */
-fun NavGraphBuilder.authScreens(onBack: () -> Unit, onPhone: () -> Unit, onCodeSent: (String) -> Unit, onOpenLink: (String) -> Unit) {
+fun NavGraphBuilder.authScreens(onBack: () -> Unit, onPhone: () -> Unit, onCodeSent: (String, OtpChannel) -> Unit, onOpenLink: (String) -> Unit) {
     composable<SignInRoute> { SignInScreen(onPhone, onOpenLink) }
     composable<PhoneSignInRoute> { PhoneScreen(onBack, onCodeSent) }
     composable<OtpRoute> { OtpScreen(onBack) }
@@ -88,8 +91,10 @@ private fun SignInScreen(onPhone: () -> Unit, onOpenLink: (String) -> Unit, view
         Spacer(Modifier.weight(1f))
         AuthOutlinedButton(stringResource(R.string.auth_google), onClick = viewModel::google, loading = state.googleLoading) { GoogleGlyph() }
         Spacer(Modifier.height(KSpacing.md))
-        AuthOutlinedButton(stringResource(R.string.auth_phone), onClick = onPhone, enabled = !state.googleLoading) {
-            Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(20.dp))
+        if (state.phoneAvailable) {
+            AuthOutlinedButton(stringResource(R.string.auth_phone), onClick = onPhone, enabled = !state.googleLoading) {
+                Icon(KIcons.Phone, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(20.dp))
+            }
         }
         state.error?.let { ErrorText(it, Modifier.padding(top = KSpacing.sm)) }
         Spacer(Modifier.height(KSpacing.xxl))
@@ -104,7 +109,7 @@ private fun SignInScreen(onPhone: () -> Unit, onOpenLink: (String) -> Unit, view
 }
 
 @Composable
-private fun PhoneScreen(onBack: () -> Unit, onCodeSent: (String) -> Unit, viewModel: PhoneViewModel = hiltViewModel()) {
+private fun PhoneScreen(onBack: () -> Unit, onCodeSent: (String, OtpChannel) -> Unit, viewModel: PhoneViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = KTheme.colors
     val focus = remember { FocusRequester() }
@@ -116,7 +121,23 @@ private fun PhoneScreen(onBack: () -> Unit, onCodeSent: (String) -> Unit, viewMo
         Column(Modifier.weight(1f).padding(horizontal = KSpacing.xxl)) {
             Text(stringResource(R.string.auth_phone_title), style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
             Spacer(Modifier.height(KSpacing.sm))
-            Text(stringResource(R.string.auth_phone_body), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(
+                stringResource(if (state.channel == OtpChannel.WhatsApp) R.string.auth_phone_body_whatsapp else R.string.auth_phone_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+            if (state.channels.size > 1) {
+                Spacer(Modifier.height(KSpacing.lg))
+                Row(horizontalArrangement = Arrangement.spacedBy(KSpacing.sm)) {
+                    state.channels.forEach { ch ->
+                        FilterChip(
+                            selected = state.channel == ch,
+                            onClick = { viewModel.onChannelChange(ch) },
+                            label = { Text(stringResource(ch.label())) },
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(KSpacing.xxl))
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(KSpacing.sm)) {
                 // Country picker is fixed to Bangladesh for now (04 §9.3 default).
@@ -165,7 +186,7 @@ private fun OtpScreen(onBack: () -> Unit, viewModel: OtpViewModel = hiltViewMode
         Column(Modifier.weight(1f).padding(horizontal = KSpacing.xxl)) {
             Text(stringResource(R.string.auth_otp_title), style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
             Spacer(Modifier.height(KSpacing.sm))
-            Text(stringResource(R.string.auth_otp_body, state.phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(stringResource(if (state.channel == OtpChannel.WhatsApp) R.string.auth_otp_body_whatsapp else R.string.auth_otp_body, state.phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             Spacer(Modifier.height(KSpacing.xxl))
             OutlinedTextField(
                 value = state.code,
@@ -202,11 +223,13 @@ private fun OtpScreen(onBack: () -> Unit, viewModel: OtpViewModel = hiltViewMode
     }
 }
 
+/** Spark mark over the wordmark; the wordmark ink follows the theme so it reads on light too. */
 @Composable
 private fun BrandMark() {
-    val colors = KTheme.colors
-    Box(Modifier.size(64.dp).background(colors.onBackground, CircleShape), contentAlignment = Alignment.Center) {
-        Text("T", style = MaterialTheme.typography.headlineMedium, color = colors.background, fontWeight = FontWeight.SemiBold)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        TthoronMark(size = 88.dp, animate = true)
+        Spacer(Modifier.height(KSpacing.lg))
+        TthoronWordmark(fontSize = 30.dp, ink = KTheme.colors.onBackground)
     }
 }
 
@@ -272,4 +295,10 @@ private fun AuthError.message(): Int = when (this) {
     AuthError.InvalidCode -> R.string.auth_error_code
     AuthError.RateLimited -> R.string.auth_error_rate
     AuthError.Network -> R.string.auth_error_network
+    AuthError.ChannelUnavailable -> R.string.auth_error_channel
+}
+
+private fun OtpChannel.label(): Int = when (this) {
+    OtpChannel.Sms -> R.string.auth_channel_sms
+    OtpChannel.WhatsApp -> R.string.auth_channel_whatsapp
 }

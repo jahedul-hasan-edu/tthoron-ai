@@ -4,10 +4,11 @@
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 
-    <style name="Theme.Tthoron.Starting" parent="Theme.SplashScreen.IconBackground">
-        <item name="windowSplashScreenBackground">@color/window_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/brand</item>
+    <!-- The system splash is only the night background; the animated splash itself is drawn in
+         Compose (TthoronSplash), so no icon here. The tt app icon is for the launcher only. -->
+    <style name="Theme.Tthoron.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="postSplashScreenTheme">@style/Theme.Tthoron</item>
     </style>
 </resources>

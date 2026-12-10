@@ -21,9 +21,9 @@ data object SignInRoute
 @Serializable
 data object PhoneSignInRoute
 
-/** OTP entry for [phone] (national number, no country code). */
+/** OTP entry for [phone] (national number, no country code), delivered by [channel] (an OtpChannel name). */
 @Serializable
-data class OtpRoute(val phone: String)
+data class OtpRoute(val phone: String, val channel: String = "Sms")
 
 @Serializable
 data object PlansRoute

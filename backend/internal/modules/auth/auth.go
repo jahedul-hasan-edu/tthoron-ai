@@ -31,6 +31,8 @@ import (
 	"tthoron/backend/internal/pkg/ids"
 	"tthoron/backend/internal/pkg/principal"
 	"tthoron/backend/internal/platform/db"
+	"tthoron/backend/internal/platform/mailer"
+	"tthoron/backend/internal/platform/phone"
 	"tthoron/backend/internal/platform/redisx"
 )
 
@@ -51,13 +53,22 @@ type Service struct {
 	cfg  config.Config
 	db   *db.DB
 	rdb  redisx.Store
+	ch   Channels
 	boot Bootstrapper
 	log  *slog.Logger
 	pub  ed25519.PublicKey
 }
 
-func New(cfg config.Config, d *db.DB, r redisx.Store, boot Bootstrapper, log *slog.Logger) *Service {
-	return &Service{cfg: cfg, db: d, rdb: r, boot: boot, log: log, pub: cfg.JWT.Priv.Public().(ed25519.PublicKey)}
+// Channels are the configured OTP delivery adapters; nil means that channel is not configured.
+// In local/dev every channel works without an adapter (the code comes back as dev_code).
+type Channels struct {
+	Mail     mailer.Mailer
+	SMS      phone.Sender
+	WhatsApp phone.Sender
+}
+
+func New(cfg config.Config, d *db.DB, r redisx.Store, ch Channels, boot Bootstrapper, log *slog.Logger) *Service {
+	return &Service{cfg: cfg, db: d, rdb: r, ch: ch, boot: boot, log: log, pub: cfg.JWT.Priv.Public().(ed25519.PublicKey)}
 }
 
 // ── OTP ───────────────────────────────────────────────────────────────────
@@ -83,7 +94,7 @@ func normalize(channel, dest string) (string, error) {
 			return "", apperr.New(apperr.Validation, "enter a valid email address")
 		}
 		return strings.ToLower(a.Address), nil
-	case "sms":
+	case "sms", "whatsapp":
 		d := strings.ReplaceAll(strings.ReplaceAll(dest, " ", ""), "-", "")
 		if strings.HasPrefix(d, "01") {
 			d = "+88" + d
@@ -93,13 +104,17 @@ func normalize(channel, dest string) (string, error) {
 		}
 		return d, nil
 	}
-	return "", apperr.New(apperr.Validation, "channel must be email or sms")
+	return "", apperr.New(apperr.Validation, "channel must be email, sms or whatsapp")
 }
 
 func (s *Service) SendOTP(ctx context.Context, ip string, req SendReq) (SendResp, error) {
 	dest, err := normalize(req.Channel, req.Destination)
 	if err != nil {
 		return SendResp{}, err
+	}
+	if !s.channelOn(req.Channel) {
+		return SendResp{}, apperr.New(apperr.Validation, channelLabel(req.Channel)+" sign-in isn't available right now. "+s.tryOther(req.Channel),
+			map[string]any{"alternatives": s.alternatives(req.Channel)})
 	}
 	for _, lim := range []struct {
 		key string
@@ -115,11 +130,32 @@ func (s *Service) SendOTP(ctx context.Context, ip string, req SendReq) (SendResp
 				map[string]any{"retry_after_s": int(ttl.Seconds())})
 		}
 	}
+	if req.Channel != "email" && !s.cfg.IsLocal() {
+		// Global daily cap on paid phone messages: bounds the bill if the per-number/IP limits are farmed.
+		ok, _, err := s.rdb.Allow(ctx, "otp:phone:day", s.cfg.Phone.DailyLimit, 24*time.Hour)
+		if err != nil {
+			return SendResp{}, apperr.Wrap(err, "rate limit")
+		}
+		if !ok {
+			s.log.Error("OTP_PHONE_DAILY_LIMIT reached: SMS/WhatsApp codes paused until the window resets", "limit", s.cfg.Phone.DailyLimit)
+			return SendResp{}, apperr.New(apperr.ProviderDown, "Phone sign-in is busy right now. "+s.tryOther(req.Channel),
+				map[string]any{"alternatives": s.alternatives(req.Channel)})
+		}
+	}
 	code := sixDigits()
 	cid := uuid.NewString()
 	key := "otpc:" + cid
 	if err := s.rdb.PutHash(ctx, key, map[string]string{"dest": dest, "channel": req.Channel, "mac": s.mac(cid, code), "attempts": "0"}, otpTTL); err != nil {
 		return SendResp{}, apperr.Wrap(err, "store otp")
+	}
+
+	if err := s.deliver(ctx, req.Channel, dest, code, cid); err != nil {
+		if !s.cfg.IsLocal() {
+			_ = s.rdb.Del(context.WithoutCancel(ctx), key)
+			return SendResp{}, s.deliveryError(req.Channel, cid, err)
+		}
+		// Local/dev: a real provider was configured but failed; keep going with dev delivery.
+		s.log.Warn("otp delivery failed (local: falling back to dev_code)", "channel", req.Channel, "challenge_id", cid, "err", err)
 	}
 
 	resp := SendResp{ChallengeID: cid, ExpiresIn: int(otpTTL.Seconds())}

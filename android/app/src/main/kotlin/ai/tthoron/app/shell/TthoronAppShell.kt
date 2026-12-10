@@ -159,7 +159,7 @@ fun TthoronAppShell(session: SessionState) {
                 authScreens(
                     onBack = { nav.popBackStack() },
                     onPhone = { nav.navigate(PhoneSignInRoute) },
-                    onCodeSent = { phone -> nav.navigate(OtpRoute(phone)) },
+                    onCodeSent = { phone, channel -> nav.navigate(OtpRoute(phone, channel.name)) },
                     onOpenLink = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
                 )
                 threadScreen(

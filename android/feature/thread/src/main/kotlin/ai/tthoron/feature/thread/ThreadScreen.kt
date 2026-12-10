@@ -13,6 +13,7 @@ import ai.tthoron.core.designsystem.icon.KIcons
 import ai.tthoron.core.designsystem.theme.KShapes
 import ai.tthoron.core.designsystem.theme.KSpacing
 import ai.tthoron.core.designsystem.theme.KTheme
+import ai.tthoron.core.designsystem.brand.TthoronMark
 import ai.tthoron.core.model.ChatMessage
 import ai.tthoron.core.model.MessageStatus
 import ai.tthoron.core.model.Role
@@ -373,7 +374,8 @@ private fun MessageItem(
 
 private data class Suggestion(val title: Int, val hint: Int, val prompt: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private val suggestions = listOf(
+@Composable
+private fun suggestions() = listOf(
     Suggestion(R.string.thread_suggest_image_title, R.string.thread_suggest_image_hint, R.string.thread_suggest_image_prompt, KIcons.Image),
     Suggestion(R.string.thread_suggest_summary_title, R.string.thread_suggest_summary_hint, R.string.thread_suggest_summary_prompt, KIcons.Docs),
     Suggestion(R.string.thread_suggest_write_title, R.string.thread_suggest_write_hint, R.string.thread_suggest_write_prompt, KIcons.Idea),
@@ -385,7 +387,12 @@ private val suggestions = listOf(
 private fun EmptyChat(onSuggestion: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Column(modifier.padding(horizontal = KSpacing.gutter)) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(KSpacing.lg, Alignment.CenterVertically),
+        ) {
+            TthoronMark(size = 48.dp)
             Text(
                 stringResource(R.string.thread_greeting),
                 style = MaterialTheme.typography.displaySmall,
@@ -393,7 +400,7 @@ private fun EmptyChat(onSuggestion: (String) -> Unit, modifier: Modifier = Modif
                 textAlign = TextAlign.Center,
             )
         }
-        suggestions.chunked(2).forEach { row ->
+        suggestions().chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(KSpacing.sm), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { s ->
                     KSuggestionChip(

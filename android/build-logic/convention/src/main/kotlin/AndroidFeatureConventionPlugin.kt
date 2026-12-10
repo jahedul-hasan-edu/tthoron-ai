@@ -15,7 +15,6 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             add("implementation", project(":core:ui"))
             add("implementation", project(":core:navigation"))
             add("implementation", libs.lib("androidx-compose-material3"))
-            add("implementation", libs.lib("androidx-compose-material-icons-extended"))
             add("implementation", libs.lib("androidx-hilt-navigation-compose"))
             add("implementation", libs.lib("androidx-lifecycle-runtime-compose"))
             add("implementation", libs.lib("androidx-lifecycle-viewmodel-compose"))

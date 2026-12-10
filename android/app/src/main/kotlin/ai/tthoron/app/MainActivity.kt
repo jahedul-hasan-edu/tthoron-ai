@@ -1,7 +1,21 @@
 package ai.tthoron.app
 
+import ai.tthoron.core.designsystem.icon.KIcons
 import ai.tthoron.app.shell.TthoronAppShell
 import ai.tthoron.core.designsystem.theme.KTheme
+import ai.tthoron.core.designsystem.brand.TthoronSplash
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 import ai.tthoron.core.model.ThemeMode
 import ai.tthoron.core.designsystem.component.KBlockerScreen
 import ai.tthoron.core.model.AppStatus
@@ -9,9 +23,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.ui.res.stringResource
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,14 +43,15 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splash = installSplashScreen()
+        // The system splash is just the night background; TthoronSplash takes over on the first frame.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { viewModel.themeMode.value == null || viewModel.session.value == null }
         enableEdgeToEdge()
         applyDebugStatus()
 
         setContent {
             val mode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val session by viewModel.session.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) {
                 ThemeMode.Light -> false
@@ -47,36 +59,52 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.System, null -> systemDark
             }
 
+            // Splash: once per launch (not on rotation), for at least one load-bar sweep and until
+            // the theme and session are known.
+            var splash by rememberSaveable { mutableStateOf(savedInstanceState == null) }
+            val ready = mode != null && session != null
+            LaunchedEffect(ready) {
+                if (splash && ready) {
+                    delay(SPLASH_MIN_MS)
+                    splash = false
+                }
+            }
+            val barsDark = dark || splash
+
             // Keep status/navigation bar icons readable when the in-app theme differs from the system one.
-            DisposableEffect(dark) {
+            DisposableEffect(barsDark) {
                 enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { barsDark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { barsDark },
                 )
                 onDispose {}
             }
 
-            val session by viewModel.session.collectAsStateWithLifecycle()
             val status by viewModel.status.collectAsStateWithLifecycle()
             val retrying by viewModel.retrying.collectAsStateWithLifecycle()
             KTheme(darkTheme = dark) {
-                when (status) {
-                    AppStatus.Ok -> session?.let { TthoronAppShell(it) }
-                    AppStatus.UpdateRequired -> KBlockerScreen(
-                        icon = Icons.Rounded.SystemUpdate,
-                        title = stringResource(R.string.update_title),
-                        body = stringResource(R.string.update_body),
-                        actionLabel = stringResource(R.string.update_action),
-                        onAction = ::openStoreListing,
-                    )
-                    AppStatus.Maintenance -> KBlockerScreen(
-                        icon = Icons.Rounded.Construction,
-                        title = stringResource(R.string.maintenance_title),
-                        body = stringResource(R.string.maintenance_body),
-                        actionLabel = stringResource(R.string.maintenance_action),
-                        onAction = viewModel::retry,
-                        loading = retrying,
-                    )
+                Box(Modifier.fillMaxSize()) {
+                    if (ready) when (status) {
+                        AppStatus.Ok -> session?.let { TthoronAppShell(it) }
+                        AppStatus.UpdateRequired -> KBlockerScreen(
+                            icon = KIcons.Update,
+                            title = stringResource(R.string.update_title),
+                            body = stringResource(R.string.update_body),
+                            actionLabel = stringResource(R.string.update_action),
+                            onAction = ::openStoreListing,
+                        )
+                        AppStatus.Maintenance -> KBlockerScreen(
+                            icon = KIcons.Maintenance,
+                            title = stringResource(R.string.maintenance_title),
+                            body = stringResource(R.string.maintenance_body),
+                            actionLabel = stringResource(R.string.maintenance_action),
+                            onAction = viewModel::retry,
+                            loading = retrying,
+                        )
+                    }
+                    AnimatedVisibility(splash, enter = EnterTransition.None, exit = fadeOut(tween(300))) {
+                        TthoronSplash()
+                    }
                 }
             }
         }
@@ -97,6 +125,11 @@ class MainActivity : ComponentActivity() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val value = intent?.getStringExtra("debug_app_status") ?: return
         AppStatus.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }?.let(viewModel::debugOverride)
+    }
+
+    private companion object {
+        /** The wordmark has risen in by 1.3 s; then hold the full lockup a moment. */
+        const val SPLASH_MIN_MS = 2200L
     }
 
     private fun openStoreListing() {

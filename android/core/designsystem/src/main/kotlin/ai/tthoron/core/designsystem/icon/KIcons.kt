@@ -1,110 +1,73 @@
 package ai.tthoron.core.designsystem.icon
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.CenterFocusWeak
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.DriveFileRenameOutline
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.Toll
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Edit
+import ai.tthoron.core.designsystem.R
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 
 /**
- * Icon set, 04 §5. Material Symbols Rounded is the target; until the symbols font is bundled
- * we use the matching Material Icons (Rounded for actions, Outlined for inactive line icons).
+ * App icon set: Material Symbols Rounded, weight 400, 24 dp (04 §5), bundled as vector drawables
+ * in res/drawable/ks_*.xml. Read them inside composition only.
  */
 object KIcons {
-    val Menu: ImageVector = Icons.Rounded.Menu
-    val NewChat: ImageVector = Icons.Rounded.EditNote
-    val Send: ImageVector = Icons.Rounded.ArrowUpward
-    val Stop: ImageVector = Icons.Rounded.Stop
-    val Attach: ImageVector = Icons.Rounded.Add
-    val Mic: ImageVector = Icons.Rounded.Mic
-    val Copy: ImageVector = Icons.Rounded.ContentCopy
-    val Check: ImageVector = Icons.Rounded.Check
-    val Regenerate: ImageVector = Icons.Rounded.Refresh
-    val ThumbUp: ImageVector = Icons.Outlined.ThumbUp
-    val ThumbUpFilled: ImageVector = Icons.Rounded.ThumbUp
-    val ThumbDown: ImageVector = Icons.Outlined.ThumbDown
-    val ThumbDownFilled: ImageVector = Icons.Rounded.ThumbDown
-    val Share: ImageVector = Icons.Outlined.Share
-    val More: ImageVector = Icons.Rounded.MoreHoriz
-    val Edit: ImageVector = Icons.Rounded.Edit
-    val Rename: ImageVector = Icons.Outlined.DriveFileRenameOutline
-    val Delete: ImageVector = Icons.Outlined.Delete
-    val ExpandMore: ImageVector = Icons.Rounded.KeyboardArrowDown
-    val ChevronRight: ImageVector = Icons.Rounded.ChevronRight
-    val Back: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack
-    val Close: ImageVector = Icons.Rounded.Close
-    val Search: ImageVector = Icons.Rounded.Search
-    val ScrollDown: ImageVector = Icons.Rounded.ArrowDownward
-    val Lock: ImageVector = Icons.Rounded.Lock
-    val Error: ImageVector = Icons.Rounded.ErrorOutline
-
-    val Image: ImageVector = Icons.Outlined.Image
-    val Docs: ImageVector = Icons.Outlined.Description
-    val Lens: ImageVector = Icons.Outlined.CenterFocusWeak
-    val Agents: ImageVector = Icons.Outlined.SmartToy
-    val Library: ImageVector = Icons.Outlined.PhotoLibrary
-    val Workspace: ImageVector = Icons.Outlined.Folder
-    val Code: ImageVector = Icons.Rounded.Code
-    val Idea: ImageVector = Icons.Outlined.Lightbulb
-
-    val Credits: ImageVector = Icons.Outlined.Toll
-    val Wallet: ImageVector = Icons.Outlined.AccountBalanceWallet
-    val Plan: ImageVector = Icons.Outlined.WorkspacePremium
-    val Usage: ImageVector = Icons.Outlined.BarChart
-    val Personalize: ImageVector = Icons.Outlined.Star
-    val Appearance: ImageVector = Icons.Outlined.Palette
-    val Language: ImageVector = Icons.Outlined.Language
-    val Notifications: ImageVector = Icons.Outlined.Notifications
-    val Help: ImageVector = Icons.AutoMirrored.Outlined.HelpOutline
-    val About: ImageVector = Icons.Outlined.Info
-    val SignOut: ImageVector = Icons.AutoMirrored.Outlined.Logout
-
-    val ThemeSystem: ImageVector = Icons.Rounded.BrightnessAuto
-    val ThemeLight: ImageVector = Icons.Rounded.LightMode
-    val ThemeDark: ImageVector = Icons.Rounded.DarkMode
+    val Menu: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_menu)
+    val NewChat: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_edit_note)
+    val Send: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_arrow_upward)
+    val Stop: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_stop_fill1)
+    val Attach: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_add)
+    val Mic: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_mic)
+    val Copy: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_content_copy)
+    val Check: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_check)
+    val Regenerate: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_refresh)
+    val ThumbUp: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_thumb_up)
+    val ThumbUpFilled: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_thumb_up_fill1)
+    val ThumbDown: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_thumb_down)
+    val ThumbDownFilled: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_thumb_down_fill1)
+    val Share: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_share)
+    val More: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_more_horiz)
+    val Edit: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_edit)
+    val Rename: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_edit)
+    val Delete: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_delete)
+    val ExpandMore: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_keyboard_arrow_down)
+    val ChevronRight: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_chevron_right)
+    val Back: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_arrow_back)
+    val Close: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_close)
+    val Search: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_search)
+    val ScrollDown: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_arrow_downward)
+    val Lock: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_lock)
+    val Error: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_error)
+    val Image: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_image)
+    val Docs: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_description)
+    val Lens: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_center_focus_weak)
+    val Agents: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_smart_toy)
+    val Library: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_photo_library)
+    val Workspace: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_folder)
+    val Code: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_code)
+    val Idea: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_lightbulb)
+    val Credits: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_toll)
+    val Wallet: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_account_balance_wallet)
+    val Plan: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_workspace_premium)
+    val Usage: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_bar_chart)
+    val Personalize: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_star)
+    val Appearance: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_palette)
+    val Language: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_language)
+    val Notifications: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_notifications)
+    val Help: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_help)
+    val About: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_info)
+    val SignOut: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_logout)
+    val ThemeSystem: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_brightness_auto)
+    val ThemeLight: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_light_mode)
+    val ThemeDark: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_dark_mode)
+    val Camera: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_photo_camera)
+    val Photos: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_photo_library)
+    val AttachFile: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_attach_file)
+    val Phone: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_phone_android)
+    val Card: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_credit_card)
+    val FlashOn: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_flash_on)
+    val FlashOff: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_flash_off)
+    val Offline: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_cloud_off)
+    val Maintenance: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_construction)
+    val Update: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_system_update)
+    val Incoming: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_south_west)
+    val Outgoing: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ks_north_east)
 }

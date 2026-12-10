@@ -25,6 +25,8 @@ import (
 	"tthoron/backend/internal/modules/user"
 	"tthoron/backend/internal/platform/db"
 	"tthoron/backend/internal/platform/httpx"
+	"tthoron/backend/internal/platform/mailer"
+	"tthoron/backend/internal/platform/phone"
 	"tthoron/backend/internal/platform/redisx"
 )
 
@@ -48,11 +50,16 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		log.Warn("partition maintenance failed (inserts still go to the default partition)", "err", err)
 	}
 	var r redisx.Store
-	if cfg.RedisURL == "" {
-		log.Warn("REDIS_URL not set: using the in-memory store (single-instance local dev only)")
+	switch {
+	case cfg.RedisURL == "" && cfg.StateStore == "memory":
+		log.Warn("STATE_STORE=memory: using the in-memory store (single-instance local dev only)")
 		r = redisx.NewMemory()
-	} else if r, err = redisx.OpenRedis(ctx, cfg.RedisURL); err != nil {
-		return nil, err
+	case cfg.RedisURL == "":
+		r = redisx.NewPostgres(d.Pool, log, 5*time.Minute)
+	default:
+		if r, err = redisx.OpenRedis(ctx, cfg.RedisURL); err != nil {
+			return nil, err
+		}
 	}
 
 	cat := catalog.New(d)
@@ -60,7 +67,29 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	sub := subscription.New(d, cat, crd)
 	ent := entitlement.New(cat, sub, crd)
 	usr := user.New(d, crd, ent)
-	au := auth.New(cfg, d, r, usr, log)
+	var chans auth.Channels
+	if cfg.Mail.ResendKey != "" {
+		chans.Mail = mailer.NewResend(cfg.Mail.ResendKey, cfg.Mail.From)
+	}
+	if cfg.Phone.SMSNetBDKey != "" {
+		sms := phone.NewSMSNetBD(cfg.Phone.SMSNetBDKey, cfg.Phone.SMSSenderID, 5*time.Minute)
+		chans.SMS = sms
+		go func() { // startup check: catches a wrong key or an empty balance before users do
+			cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if bal, err := sms.Balance(cctx); err != nil {
+				log.Error("sms.net.bd balance check failed: SMS sign-in may not work", "err", err)
+			} else if bal < 50 {
+				log.Warn("sms.net.bd balance is low", "balance_bdt", bal)
+			} else {
+				log.Info("sms.net.bd ready", "balance_bdt", bal)
+			}
+		}()
+	}
+	if cfg.Phone.WAToken != "" {
+		chans.WhatsApp = phone.NewWhatsApp(cfg.Phone.WAToken, cfg.Phone.WAPhoneID, cfg.Phone.WATemplate, cfg.Phone.WALang)
+	}
+	au := auth.New(cfg, d, r, chans, usr, log)
 	pay := payment.New(cfg, d, cat, crd, sub)
 	gw := gateway.New(cfg, log)
 	ch := chat.New(d, r, cat, ent, crd, gw, log)
@@ -134,8 +163,8 @@ func (a *App) Run(ctx context.Context) error {
 	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	err := errors.Join(a.srv.Shutdown(sctx), a.asrv.Shutdown(sctx))
-	a.db.Close()
 	_ = a.rdb.Close()
+	a.db.Close()
 	return err
 }
 

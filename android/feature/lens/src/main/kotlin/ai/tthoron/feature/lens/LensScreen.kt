@@ -32,11 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,7 +100,7 @@ internal fun LensScreen(onBack: () -> Unit, onOpenConversation: (String) -> Unit
     if (!granted) {
         Box {
             KBlockerScreen(
-                icon = Icons.Rounded.PhotoCamera,
+                icon = KIcons.Camera,
                 title = stringResource(R.string.lens_permission_title),
                 body = stringResource(R.string.lens_permission_body),
                 actionLabel = stringResource(if (askedOnce) R.string.lens_settings_action else R.string.lens_permission_action),
@@ -161,7 +156,7 @@ internal fun LensScreen(onBack: () -> Unit, onOpenConversation: (String) -> Unit
         ) {
             IconButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
-                Icon(Icons.Outlined.PhotoLibrary, contentDescription = stringResource(R.string.lens_gallery), tint = Color.White)
+                Icon(KIcons.Photos, contentDescription = stringResource(R.string.lens_gallery), tint = Color.White)
             }
             val shutterCd = stringResource(R.string.lens_shutter)
             Box(
@@ -197,7 +192,7 @@ internal fun LensScreen(onBack: () -> Unit, onOpenConversation: (String) -> Unit
                 modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
             ) {
                 Icon(
-                    if (flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    if (flash) KIcons.FlashOn else KIcons.FlashOff,
                     contentDescription = stringResource(if (flash) R.string.lens_flash_on else R.string.lens_flash_off),
                     tint = Color.White,
                 )

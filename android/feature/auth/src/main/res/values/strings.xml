@@ -10,10 +10,14 @@
     <string name="auth_and">and</string>
     <string name="auth_phone_title">Enter your phone number</string>
     <string name="auth_phone_body">We\'ll text you a 6-digit code.</string>
+    <string name="auth_phone_body_whatsapp">We\'ll send a 6-digit code to your WhatsApp.</string>
+    <string name="auth_channel_sms">SMS</string>
+    <string name="auth_channel_whatsapp">WhatsApp</string>
     <string name="auth_phone_label">Phone number</string>
     <string name="auth_continue">Continue</string>
     <string name="auth_otp_title">Enter the code</string>
-    <string name="auth_otp_body">Sent to +880 %1$s</string>
+    <string name="auth_otp_body">Sent by SMS to +880 %1$s</string>
+    <string name="auth_otp_body_whatsapp">Sent on WhatsApp to +880 %1$s</string>
     <string name="auth_otp_label">6-digit code</string>
     <string name="auth_otp_demo_hint">Demo build: use 123456</string>
     <string name="auth_verify">Verify</string>
@@ -22,6 +26,7 @@
     <string name="auth_error_phone">Enter a valid Bangladeshi mobile number</string>
     <string name="auth_error_code">That code isn\'t right. Try again.</string>
     <string name="auth_error_rate">Too many attempts. Try again in a moment.</string>
+    <string name="auth_error_channel">Couldn\'t send the code this way. Try the other option.</string>
     <string name="auth_error_network">Couldn\'t connect. Check your internet.</string>
     <string name="auth_back">Back</string>
 </resources>

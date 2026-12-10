@@ -3,6 +3,7 @@ package ai.tthoron.core.data
 import ai.tthoron.core.domain.AuthRepository
 import ai.tthoron.core.domain.SessionRepository
 import ai.tthoron.core.model.AuthError
+import ai.tthoron.core.model.OtpChannel
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
@@ -24,7 +25,9 @@ class FakeAuthRepository @Inject constructor(
         return null
     }
 
-    override suspend fun requestOtp(phone: String): AuthError? {
+    override suspend fun phoneChannels(): List<OtpChannel> = listOf(OtpChannel.Sms, OtpChannel.WhatsApp)
+
+    override suspend fun requestOtp(phone: String, channel: OtpChannel): AuthError? {
         delay(700)
         return if (isValidBdMobile(phone)) null else AuthError.InvalidPhone
     }

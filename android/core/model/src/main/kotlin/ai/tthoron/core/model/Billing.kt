@@ -33,4 +33,7 @@ data class UsageReport(
     val total: Int get() = daily.sum()
 }
 
-enum class AuthError { InvalidPhone, InvalidCode, RateLimited, Network }
+enum class AuthError { InvalidPhone, InvalidCode, RateLimited, Network, ChannelUnavailable }
+
+/** How a phone sign-in code is delivered. The server says which ones work (GET /v1/auth/otp/channels). */
+enum class OtpChannel { Sms, WhatsApp }

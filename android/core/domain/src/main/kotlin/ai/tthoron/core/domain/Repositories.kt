@@ -9,6 +9,7 @@ import ai.tthoron.core.model.ImageStyle
 import ai.tthoron.core.model.LibraryFile
 import ai.tthoron.core.model.Workspace
 import ai.tthoron.core.model.AuthError
+import ai.tthoron.core.model.OtpChannel
 import ai.tthoron.core.model.PaymentMethod
 import ai.tthoron.core.model.Plan
 import ai.tthoron.core.model.TopUpPack
@@ -61,7 +62,9 @@ interface SessionRepository {
 /** Sign-in flows. Each call returns null on success, or the reason it failed. */
 interface AuthRepository {
     suspend fun signInWithGoogle(): AuthError?
-    suspend fun requestOtp(phone: String): AuthError?
+    /** Phone channels the server can deliver right now; empty hides phone sign-in. */
+    suspend fun phoneChannels(): List<OtpChannel>
+    suspend fun requestOtp(phone: String, channel: OtpChannel): AuthError?
     suspend fun verifyOtp(phone: String, code: String): AuthError?
     suspend fun signOut()
 }

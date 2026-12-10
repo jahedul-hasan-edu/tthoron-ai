@@ -145,6 +145,7 @@ private fun ThemeMode.label(): Int = when (this) {
     ThemeMode.Dark -> R.string.settings_theme_dark
 }
 
+@androidx.compose.runtime.Composable
 private fun ThemeMode.icon() = when (this) {
     ThemeMode.System -> KIcons.ThemeSystem
     ThemeMode.Light -> KIcons.ThemeLight

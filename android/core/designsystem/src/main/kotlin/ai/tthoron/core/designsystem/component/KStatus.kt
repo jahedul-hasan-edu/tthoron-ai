@@ -1,5 +1,6 @@
 package ai.tthoron.core.designsystem.component
 
+import ai.tthoron.core.designsystem.icon.KIcons
 import ai.tthoron.core.designsystem.theme.KSpacing
 import ai.tthoron.core.designsystem.theme.KTheme
 import androidx.compose.foundation.background
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +45,7 @@ fun KOfflineBanner(text: String, modifier: Modifier = Modifier) {
             .padding(horizontal = KSpacing.gutter, vertical = KSpacing.xs)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(16.dp))
+        Icon(KIcons.Offline, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(KSpacing.sm))
         Text(text, style = MaterialTheme.typography.labelMedium, color = colors.onBackground)
     }

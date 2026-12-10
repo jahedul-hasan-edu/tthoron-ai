@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder mark (a rounded "T") until the final logo exists. -->
+<!-- Tthoron AI mark; master in /brand/logo.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="@color/launcher_foreground"
-        android:pathData="M38,38 h32 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-12 v24 a4,4 0 0 1 -8,0 v-24 h-12 a4,4 0 0 1 -4,-4 v0 a4,4 0 0 1 4,-4 z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.0703125" android:scaleY="0.0703125">
+        <path android:fillColor="#FFF3F2ED" android:pathData="M282,297 L389,251 L389,358 L466,358 L466,450 L389,450 L389,712 L282,712 L282,450 L205,450 L205,358 L282,358 Z" />
+        <path android:fillColor="#FFFFB020" android:pathData="M558,405 L665,359 L665,466 L742,466 L742,558 L665,558 L665,819 L558,819 L558,558 L481,558 L481,466 L558,466 Z" />
+        <path android:fillColor="#FFF3F2ED" android:pathData="M750,212 Q756,284 828,290 Q756,296 750,368 Q744,296 672,290 Q744,284 750,212 Z" />
+    </group>
 </vector>

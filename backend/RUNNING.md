@@ -32,7 +32,8 @@ Postgres on 5433 and Redis on 6380 instead.
 | `DB_DSN` | yes | Any PostgreSQL ≥ 14 URL |
 | `DB_POOLER_MODE` | no | `none` \| `session` \| `transaction`. Inferred: port 6543 → `transaction`, else `none` |
 | `DB_MIGRATOR_DSN` | no | Migrations connection; defaults to `DB_DSN` |
-| `REDIS_URL` | prod | Empty in local → in-memory store (single instance only). Required outside local/dev |
+| `REDIS_URL` | no | Optional. Empty → ephemeral state lives in Postgres (migration 0006) |
+| `STATE_STORE` | no | `postgres` (default) \| `memory` (local/dev only, single instance) when `REDIS_URL` is empty |
 | `JWT_ED25519_SEED`, `OTP_PEPPER` | yes | From `go run ./cmd/keygen` |
 | `ADMIN_JWT_ED25519_SEED`, `ADMIN_TOTP_KEY` | yes | From `go run ./cmd/keygen`. Separate admin key ring; `ADMIN_TOTP_KEY` encrypts authenticator secrets, so rotating it forces every admin to re-enrol |
 | `ADMIN_ADDR` | no | Admin API listener, default `:9090`. Never expose it publicly |
@@ -40,6 +41,10 @@ Postgres on 5433 and Redis on 6380 instead.
 | `ADMIN_CONSOLE_ORIGIN` | no | Origins allowed to call the admin API from a browser (CORS). Defaults to `WEB_ORIGINS` |
 | `TRUSTED_PROXIES` | prod, behind a proxy | Comma-separated IPs/CIDRs of your load balancer. Only they may set `X-Forwarded-For`; empty means the TCP peer address is the client IP (rate limits, admin allowlist and IP pinning rely on it) |
 | `ADMIN_DUAL_CREDITS_MC`, `ADMIN_DUAL_DAILY_CREDITS_MC`, `ADMIN_DUAL_REFUND_POISHA` | no | Dual-control thresholds: 1,000 credits per adjustment, 5,000 credits per admin per 24 h, ৳1,000 per refund |
+| `RESEND_API_KEY`, `MAIL_FROM` | prod | Sign-in codes by email via Resend. Optional in local (codes also come back as `dev_code`); set both to send real email |
+| `SMSNETBD_API_KEY`, `SMSNETBD_SENDER_ID` | no | SMS codes via sms.net.bd. Empty → SMS off outside local. Set in local → real SMS are sent too |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_LANG` | no | WhatsApp codes via the Cloud API (approved authentication template). All three or none |
+| `OTP_PHONE_DAILY_LIMIT` | no | Max SMS + WhatsApp codes per 24 h, all users. Default 1000 |
 | `OPENROUTER_API_KEY`, `HF_TOKEN` | no | Empty → that upstream is served by the fake provider (`provider: "fake"`) |
 | `WEB_ORIGINS`, `WEB_URL`, `PUBLIC_URL` | no | CORS allowlist, checkout return URL, API public URL |
 

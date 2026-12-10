@@ -2,6 +2,7 @@ package ai.tthoron.feature.auth
 
 import ai.tthoron.core.domain.AuthRepository
 import ai.tthoron.core.model.AuthError
+import ai.tthoron.core.model.OtpChannel
 import ai.tthoron.core.navigation.OtpRoute
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -16,46 +17,75 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal data class SignInUiState(val googleLoading: Boolean = false, val error: AuthError? = null)
+internal data class SignInUiState(
+    val googleLoading: Boolean = false,
+    val error: AuthError? = null,
+    /** False hides "Continue with phone" when the server has no SMS or WhatsApp sender. */
+    val phoneAvailable: Boolean = true,
+)
 
 @HiltViewModel
 internal class SignInViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
     private val _state = MutableStateFlow(SignInUiState())
     val state: StateFlow<SignInUiState> = _state
 
+    init {
+        viewModelScope.launch {
+            val available = auth.phoneChannels().isNotEmpty()
+            _state.update { it.copy(phoneAvailable = available) }
+        }
+    }
+
     /** Session flips to signed-in on success; the app shell reacts to that. */
     fun google() {
         if (_state.value.googleLoading) return
         viewModelScope.launch {
-            _state.value = SignInUiState(googleLoading = true)
-            _state.value = SignInUiState(error = auth.signInWithGoogle())
+            _state.update { it.copy(googleLoading = true, error = null) }
+            val error = auth.signInWithGoogle()
+            _state.update { it.copy(googleLoading = false, error = error) }
         }
     }
 }
 
-internal data class PhoneUiState(val phone: String = "", val loading: Boolean = false, val error: AuthError? = null)
+internal data class PhoneUiState(
+    val phone: String = "",
+    val channels: List<OtpChannel> = listOf(OtpChannel.Sms),
+    val channel: OtpChannel = OtpChannel.Sms,
+    val loading: Boolean = false,
+    val error: AuthError? = null,
+)
 
 @HiltViewModel
 internal class PhoneViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
     private val _state = MutableStateFlow(PhoneUiState())
     val state: StateFlow<PhoneUiState> = _state
 
-    fun onPhoneChange(value: String) = _state.update { PhoneUiState(phone = value.filter(Char::isDigit).take(11)) }
+    init {
+        viewModelScope.launch {
+            val list = auth.phoneChannels()
+            if (list.isNotEmpty()) _state.update { it.copy(channels = list, channel = if (it.channel in list) it.channel else list.first()) }
+        }
+    }
 
-    fun submit(onCodeSent: (String) -> Unit) {
-        val phone = _state.value.phone
-        if (_state.value.loading || phone.isEmpty()) return
+    fun onPhoneChange(value: String) = _state.update { it.copy(phone = value.filter(Char::isDigit).take(11), error = null) }
+
+    fun onChannelChange(channel: OtpChannel) = _state.update { it.copy(channel = channel, error = null) }
+
+    fun submit(onCodeSent: (String, OtpChannel) -> Unit) {
+        val s = _state.value
+        if (s.loading || s.phone.isEmpty()) return
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
-            val error = auth.requestOtp(phone)
+            val error = auth.requestOtp(s.phone, s.channel)
             _state.update { it.copy(loading = false, error = error) }
-            if (error == null) onCodeSent(phone.trimStart('0'))
+            if (error == null) onCodeSent(s.phone.trimStart('0'), s.channel)
         }
     }
 }
 
 internal data class OtpUiState(
     val phone: String,
+    val channel: OtpChannel = OtpChannel.Sms,
     val code: String = "",
     val loading: Boolean = false,
     val error: AuthError? = null,
@@ -70,7 +100,10 @@ internal class OtpViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val auth: AuthRepository,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(OtpUiState(phone = savedState.toRoute<OtpRoute>().phone))
+    private val route = savedState.toRoute<OtpRoute>()
+    private val _state = MutableStateFlow(
+        OtpUiState(phone = route.phone, channel = OtpChannel.entries.firstOrNull { it.name == route.channel } ?: OtpChannel.Sms),
+    )
     val state: StateFlow<OtpUiState> = _state
     private var timer: Job? = null
     private var attempts = 0
@@ -102,7 +135,9 @@ internal class OtpViewModel @Inject constructor(
         viewModelScope.launch {
             attempts = 0
             _state.update { it.copy(error = null, code = "") }
-            _state.update { it.copy(error = auth.requestOtp(it.phone)) }
+            val s = _state.value
+            val error = auth.requestOtp(s.phone, s.channel)
+            _state.update { it.copy(error = error) }
             startTimer()
         }
     }

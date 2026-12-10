@@ -22,10 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,11 +73,11 @@ internal fun AttachSheet(onPicked: (List<Attachment>) -> Unit, onDismiss: () -> 
             Text(stringResource(R.string.thread_attach_title), style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
             Spacer(Modifier.height(KSpacing.lg))
             Row(horizontalArrangement = Arrangement.spacedBy(KSpacing.md)) {
-                AttachTile(Icons.Outlined.PhotoCamera, stringResource(R.string.thread_attach_camera), Modifier.weight(1f)) { camera.launch(null) }
-                AttachTile(Icons.Outlined.PhotoLibrary, stringResource(R.string.thread_attach_photos), Modifier.weight(1f)) {
+                AttachTile(KIcons.Camera, stringResource(R.string.thread_attach_camera), Modifier.weight(1f)) { camera.launch(null) }
+                AttachTile(KIcons.Photos, stringResource(R.string.thread_attach_photos), Modifier.weight(1f)) {
                     photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-                AttachTile(Icons.Outlined.AttachFile, stringResource(R.string.thread_attach_files), Modifier.weight(1f)) {
+                AttachTile(KIcons.AttachFile, stringResource(R.string.thread_attach_files), Modifier.weight(1f)) {
                     files.launch(arrayOf("application/pdf", "text/*", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
                 }
             }

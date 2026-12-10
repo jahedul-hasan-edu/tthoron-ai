@@ -1,0 +1,13 @@
+{$API_DOMAIN} {
+	reverse_proxy api:1000 {
+		# Stream SSE chat tokens immediately instead of buffering.
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}

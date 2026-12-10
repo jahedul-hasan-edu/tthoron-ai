@@ -21,6 +21,9 @@ func (s *Service) Register(pub, authed *gin.RouterGroup) {
 		}
 		c.JSON(http.StatusAccepted, resp)
 	})
+	pub.GET("/auth/otp/channels", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"channels": s.EnabledChannels()})
+	})
 	pub.POST("/auth/otp/verify", httpx.Handle(func(c *gin.Context) (Tokens, error) {
 		var req VerifyReq
 		if !httpx.Bind(c, &req) {

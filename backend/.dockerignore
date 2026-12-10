@@ -1,0 +1,8 @@
+.env
+.env.*
+.git
+.tools/
+.pgdata/
+bin/
+*.exe
+deploy/lightsail/.env

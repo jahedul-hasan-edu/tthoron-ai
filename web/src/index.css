@@ -107,7 +107,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 16px 12px; gap: 12px; min-height: 0;
 }
 .brandmark { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-family: var(--font-display); font-weight: 600; font-size: 20px; color: var(--on-brand-surface); text-decoration: none; }
-.knot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.knot { width: 24px; height: 24px; background: url('/logo-mark.svg') center / contain no-repeat; display: inline-block; flex: none; }
 .nav { display: grid; gap: 2px; }
 .nav a, .convo {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-decoration: none;
