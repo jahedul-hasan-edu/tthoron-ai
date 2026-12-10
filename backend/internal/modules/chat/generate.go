@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	minOutputTokens = 256 // below this a reply is not worth sending (00 §6.3)
-	maxRunDuration  = 3 * time.Minute
+	minOutputTokens = 256              // below this a reply is not worth sending (00 §6.3)
+	maxRunDuration  = 10 * time.Minute // ceiling; each model's timeout (admin, 10–600 s) applies within it
 	contextMessages = 40
 )
 
@@ -84,7 +84,7 @@ func (s *Service) handleSend(c *gin.Context) {
 	s.rdb.Set(ctx, idemKey, pr.genID.String(), 24*time.Hour)
 
 	// The generation outlives the HTTP request: a dropped connection can reattach (01 §2.3).
-	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), maxRunDuration)
+	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runTimeout(pr.model))
 	r := s.hub.start(pr.genID, p.UserID, cancel)
 	r.emit("meta", gin.H{"generation_id": pr.genID, "message_id": pr.asstMsg, "user_message_id": pr.userMsg,
 		"conversation_id": convID, "model_id": pr.model.ID, "hold_mc": pr.holdMC, "fallback_from": nil, "lane": 0})
@@ -104,11 +104,24 @@ func (s *Service) prepare(ctx context.Context, p principal.Principal, convID uui
 		return pr, err
 	}
 	pr.conv = conv
+	// Model: the request's, else the conversation's, else the backend default for text.
 	if req.ModelID == "" && conv.ModelID != nil {
 		req.ModelID = *conv.ModelID
 	}
+	if req.ModelID == "" {
+		defs, err := s.cat.Defaults(ctx)
+		if err != nil {
+			return pr, err
+		}
+		if req.ModelID = defs["text"]; req.ModelID == "" {
+			return pr, apperr.New(apperr.ProviderDown, "No text model is available right now.")
+		}
+	}
 	if pr.model, err = s.cat.Model(ctx, req.ModelID); err != nil {
 		return pr, err
+	}
+	if !pr.model.Serves("text") {
+		return pr, apperr.New(apperr.Validation, "This model isn't available for chat.", map[string]any{"model_id": pr.model.ID})
 	}
 	if pr.ent, err = s.ent.For(ctx, p.WorkspaceID, p.RiskTier); err != nil {
 		return pr, err
@@ -136,11 +149,21 @@ func (s *Service) prepare(ctx context.Context, p principal.Principal, convID uui
 	}
 	pr.emergency = isEmergency(req.Content)
 	pr.health = isHealth(req.Content)
-	sys := "You are Tthoron AI, a helpful assistant for users in Bangladesh. Reply in the user's language (English or Bangla). Use Markdown."
+	// System prompt: the admin-managed "general" prompt plus the conversation's category prompt.
+	cat := ""
+	if conv.CategoryID != nil {
+		cat = *conv.CategoryID
+	}
+	sys, err := s.cat.SystemPrompt(ctx, cat)
+	if err != nil {
+		return pr, err
+	}
 	if pr.health {
 		sys += "\n\n" + healthSystemPrompt
 	}
-	pr.messages = append(pr.messages, gateway.Message{Role: "system", Content: sys})
+	if sys = strings.TrimSpace(sys); sys != "" {
+		pr.messages = append(pr.messages, gateway.Message{Role: "system", Content: sys})
+	}
 	for _, m := range history {
 		if m.Status == "complete" && (m.Role == "user" || m.Role == "assistant") && m.Content != "" {
 			pr.messages = append(pr.messages, gateway.Message{Role: m.Role, Content: m.Content})
@@ -157,7 +180,7 @@ func (s *Service) prepare(ctx context.Context, p principal.Principal, convID uui
 	}
 
 	pr.slotID = ids.New().String()
-	ok, err := s.rdb.AcquireSlot(ctx, p.UserID.String(), pr.slotID, pr.ent.Concurrency, maxRunDuration+time.Minute)
+	ok, err := s.rdb.AcquireSlot(ctx, p.UserID.String(), pr.slotID, pr.ent.Concurrency, runTimeout(pr.model)+time.Minute)
 	if err != nil {
 		return pr, apperr.Wrap(err, "slot")
 	}
@@ -178,7 +201,7 @@ func (s *Service) prepare(ctx context.Context, p principal.Principal, convID uui
 	pr.maxOut = min(pr.model.MaxOutput, 4096)
 	estimate := pr.model.Price.Cost(inTok, pr.maxOut)
 	minimum := pr.model.Price.Cost(inTok, minOutputTokens)
-	hold, err := s.crd.Reserve(ctx, p.WorkspaceID, pr.genID, estimate, minimum, pr.model.Price.ID, maxRunDuration+5*time.Minute)
+	hold, err := s.crd.Reserve(ctx, p.WorkspaceID, pr.genID, estimate, minimum, pr.model.Price.ID, runTimeout(pr.model)+5*time.Minute)
 	if err != nil {
 		return pr, err
 	}
@@ -242,31 +265,43 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, r *run
 		r.emit("delta", gin.H{"t": emergencyReply})
 		usage.Provider = "policy"
 	} else {
-		ch, err := s.gw.Stream(ctx, gateway.Request{Upstream: pr.model.ProviderID, ProviderModelID: pr.model.ProviderModelID,
-			Messages: pr.messages, MaxTokens: pr.maxOut, AllowedUpstream: pr.ent.Upstreams})
-		if err != nil {
-			status, errCode = "failed", codeOf(err)
-		} else {
-			for chunk := range ch {
-				switch {
-				case chunk.Err != nil:
-					status, errCode = "interrupted", codeOf(chunk.Err)
-				case chunk.Usage != nil:
-					usage = *chunk.Usage
-				default:
-					if firstToken.IsZero() {
-						firstToken = time.Now()
+		// An empty reply (no error, no text) is retried up to the model's empty_retries. Nothing was
+		// delivered, so retries are invisible to the user and free.
+		for attempt := 0; ; attempt++ {
+			status, errCode = "complete", ""
+			ch, err := s.gw.Stream(ctx, s.gatewayRequest(pr))
+			if err != nil {
+				status, errCode = "failed", codeOf(err)
+			} else {
+				for chunk := range ch {
+					switch {
+					case chunk.Err != nil:
+						status, errCode = "interrupted", codeOf(chunk.Err)
+					case chunk.Usage != nil:
+						usage = *chunk.Usage
+					default:
+						if firstToken.IsZero() {
+							firstToken = time.Now()
+						}
+						text.WriteString(chunk.Text)
+						r.emit("delta", gin.H{"t": chunk.Text})
 					}
-					text.WriteString(chunk.Text)
-					r.emit("delta", gin.H{"t": chunk.Text})
+				}
+				if ctx.Err() != nil && status == "complete" {
+					status = "cancelled"
+					if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+						status = "interrupted"
+					}
 				}
 			}
-			if ctx.Err() != nil && status == "complete" {
-				status = "cancelled"
-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					status = "interrupted"
-				}
+			if status != "complete" || strings.TrimSpace(text.String()) != "" || attempt >= pr.model.Settings.EmptyRetries || ctx.Err() != nil {
+				break
 			}
+			s.log.Warn("empty reply, retrying", "generation_id", pr.genID, "model_id", pr.model.ID, "attempt", attempt+1)
+			text.Reset()
+		}
+		if status == "complete" && strings.TrimSpace(text.String()) == "" {
+			status, errCode = "failed", string(apperr.ProviderDown)
 		}
 		if pr.health && text.Len() > 0 && status == "complete" {
 			text.WriteString(healthNotice)
@@ -323,6 +358,22 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, r *run
 	}
 	r.emit("usage", gin.H{"in": in, "out": out, "credits_mc": charged, "provider": usage.Provider})
 	r.emit("done", gin.H{"status": status})
+}
+
+// runTimeout is the model's admin-set timeout, capped by maxRunDuration.
+func runTimeout(m catalog.Model) time.Duration {
+	if t := m.Settings.Timeout; t > 0 && t < maxRunDuration {
+		return t
+	}
+	return maxRunDuration
+}
+
+func (s *Service) gatewayRequest(pr prepared) gateway.Request {
+	st := pr.model.Settings
+	return gateway.Request{Upstream: pr.model.ProviderID, ProviderModelID: pr.model.ProviderModelID,
+		Messages: pr.messages, MaxTokens: pr.maxOut, AllowedUpstream: pr.ent.Upstreams,
+		BaseURL: st.BaseURL, KeyEnv: st.KeyEnv, Temperature: st.Temperature, TopP: st.TopP, TopK: st.TopK,
+		ReasoningEffort: st.ReasoningEffort}
 }
 
 func nullTime(t time.Time) *time.Time {

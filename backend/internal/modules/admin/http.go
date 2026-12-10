@@ -126,6 +126,12 @@ func (s *Service) routes(r router) {
 	mutate(r, http.MethodPost, "/catalog/providers/:id/status", "killswitch.provider", func(c *gin.Context, p *StatusP) error { p.ID = c.Param("id"); return nil })
 	mutate(r, http.MethodPatch, "/catalog/plans/:id", "plans.update", func(c *gin.Context, p *PlanP) error { p.PlanID = c.Param("id"); return nil })
 	mutate(r, http.MethodPut, "/catalog/products/:id", "products.upsert", func(c *gin.Context, p *ProductP) error { p.ProductID = c.Param("id"); return nil })
+	mutate(r, http.MethodPost, "/catalog/models", "models.create", func(c *gin.Context, p *ModelCreateP) error { return nil })
+	r.h(http.MethodGet, "/catalog/defaults", PermCatalogRead, s.modalityDefaults)
+	mutate(r, http.MethodPut, "/catalog/defaults/:modality", "models.assign", func(c *gin.Context, p *AssignP) error { p.Modality = c.Param("modality"); return nil })
+	mutate(r, http.MethodPut, "/catalog/providers/:id", "providers.upsert", func(c *gin.Context, p *ProviderP) error { p.ProviderID = c.Param("id"); return nil })
+	r.h(http.MethodGet, "/catalog/prompts", PermCatalogRead, s.prompts)
+	mutate(r, http.MethodPut, "/catalog/prompts/:id", "prompts.upsert", func(c *gin.Context, p *PromptP) error { p.CategoryID = c.Param("id"); return nil })
 
 	// Finance
 	r.h(http.MethodGet, "/finance/fx", PermFinanceRead, s.fx)

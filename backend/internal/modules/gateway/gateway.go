@@ -1,7 +1,8 @@
 // Package gateway routes generations to upstreams behind one Provider port (01 §4.5).
-// Both upstreams (OpenRouter for paid, Hugging Face for Bronze) are OpenAI-compatible, so one
-// streaming client serves both. Without a key, an upstream is served by the fake provider so the
-// whole stack runs locally; the response carries provider="fake" so it is never mistaken for real.
+// Every provider is OpenAI-compatible (OpenRouter, Hugging Face, or one an admin adds), so one
+// streaming client serves all; base URL, key env var and sampling come from the catalog per model.
+// Locally, a provider without a key is served by the fake provider (provider="fake" in usage);
+// elsewhere the request is refused.
 package gateway
 
 import (
@@ -13,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -27,11 +29,19 @@ type Message struct {
 }
 
 type Request struct {
-	Upstream        string // openrouter | huggingface
+	Upstream        string // provider id: openrouter, huggingface, or any admin-added OpenAI-compatible provider
 	ProviderModelID string
 	Messages        []Message
 	MaxTokens       int
 	AllowedUpstream []string // entitlement upstreams; enforced again here (Bronze never reaches OpenRouter)
+
+	// Per-model settings from the catalog (nil / "" = provider default).
+	BaseURL         string
+	KeyEnv          string // env var holding the API key
+	Temperature     *float64
+	TopP            *float64
+	TopK            *int
+	ReasoningEffort string
 }
 
 // Chunk is one streamed event. Exactly one of Text / Usage / Err is set; Usage arrives last.
@@ -52,36 +62,56 @@ type Provider interface {
 }
 
 type Gateway struct {
-	byUpstream map[string]Provider
-	log        *slog.Logger
+	local    bool
+	defaults map[string]string // provider id -> base URL from env (used when the catalog has none)
+	hc       *http.Client
+	log      *slog.Logger
+	getenv   func(string) string
 }
 
 func New(cfg config.Config, log *slog.Logger) *Gateway {
-	g := &Gateway{byUpstream: map[string]Provider{}, log: log}
-	hc := &http.Client{Timeout: 0, Transport: &http.Transport{MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 30 * time.Second}}
-	if k := cfg.Providers.OpenRouterKey; k != "" {
-		g.byUpstream["openrouter"] = &openAICompat{name: "openrouter", base: cfg.Providers.OpenRouterBase, key: k, hc: hc,
-			extra: map[string]string{"HTTP-Referer": "https://tthoron.ai", "X-Title": "Tthoron AI"}}
-	} else {
-		log.Warn("OPENROUTER_API_KEY not set: openrouter models are served by the fake provider")
-		g.byUpstream["openrouter"] = fake{}
+	return &Gateway{
+		local:    cfg.IsLocal(),
+		defaults: map[string]string{"openrouter": cfg.Providers.OpenRouterBase, "huggingface": cfg.Providers.HFBase},
+		hc: &http.Client{Timeout: 0, Transport: &http.Transport{MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second,
+			ResponseHeaderTimeout: 30 * time.Second}},
+		log:    log,
+		getenv: os.Getenv,
 	}
-	if k := cfg.Providers.HFToken; k != "" {
-		g.byUpstream["huggingface"] = &openAICompat{name: "huggingface", base: cfg.Providers.HFBase, key: k, hc: hc}
-	} else {
-		log.Warn("HF_TOKEN not set: huggingface models are served by the fake provider")
-		g.byUpstream["huggingface"] = fake{}
+}
+
+// provider resolves the client for a request. Keys are read from the env var the admin named, never
+// from the database. Without a key, local runs use the fake provider; other environments refuse.
+func (g *Gateway) provider(req Request) (Provider, error) {
+	base := req.BaseURL
+	if base == "" {
+		base = g.defaults[req.Upstream]
 	}
-	return g
+	key := ""
+	if req.KeyEnv != "" {
+		key = g.getenv(req.KeyEnv)
+	}
+	if key == "" || base == "" {
+		if g.local {
+			return fake{}, nil
+		}
+		g.log.Error("provider not configured", "provider", req.Upstream, "key_env", req.KeyEnv, "has_base_url", base != "")
+		return nil, apperr.New(apperr.ProviderDown, "This model is unavailable right now.", map[string]any{"retryable": false})
+	}
+	var extra map[string]string
+	if req.Upstream == "openrouter" {
+		extra = map[string]string{"HTTP-Referer": "https://tthoron.ai", "X-Title": "Tthoron AI"}
+	}
+	return &openAICompat{name: req.Upstream, base: base, key: key, hc: g.hc, extra: extra}, nil
 }
 
 func (g *Gateway) Stream(ctx context.Context, req Request) (<-chan Chunk, error) {
 	if !slices.Contains(req.AllowedUpstream, req.Upstream) {
 		return nil, apperr.New(apperr.PlanModelNotAllow, "model not available on your plan")
 	}
-	p, ok := g.byUpstream[req.Upstream]
-	if !ok {
-		return nil, apperr.New(apperr.ProviderDown, "upstream unavailable")
+	p, err := g.provider(req)
+	if err != nil {
+		return nil, err
 	}
 	return p.Stream(ctx, req)
 }
@@ -95,11 +125,7 @@ type openAICompat struct {
 }
 
 func (o *openAICompat) Stream(ctx context.Context, req Request) (<-chan Chunk, error) {
-	body, _ := json.Marshal(map[string]any{
-		"model": req.ProviderModelID, "messages": req.Messages, "max_tokens": req.MaxTokens,
-		"stream": true, "stream_options": map[string]any{"include_usage": true},
-		"usage": map[string]any{"include": true}, // OpenRouter: returns cost in the final chunk
-	})
+	body, _ := json.Marshal(o.body(req))
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(o.base, "/")+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -176,6 +202,36 @@ func (o *openAICompat) Stream(ctx context.Context, req Request) (<-chan Chunk, e
 		out <- Chunk{Usage: &usage}
 	}()
 	return out, nil
+}
+
+// body builds the chat-completions payload. Sampling fields are sent only when the admin set them.
+func (o *openAICompat) body(req Request) map[string]any {
+	b := map[string]any{
+		"model": req.ProviderModelID, "messages": req.Messages, "max_tokens": req.MaxTokens,
+		"stream": true, "stream_options": map[string]any{"include_usage": true},
+	}
+	if req.Temperature != nil {
+		b["temperature"] = *req.Temperature
+	}
+	if req.TopP != nil {
+		b["top_p"] = *req.TopP
+	}
+	if req.TopK != nil {
+		b["top_k"] = *req.TopK // OpenRouter, Hugging Face TGI/vLLM; ignored by strict OpenAI endpoints
+	}
+	if o.name == "openrouter" {
+		b["usage"] = map[string]any{"include": true} // returns cost in the final chunk
+		if req.ReasoningEffort != "" {
+			if req.ReasoningEffort == "none" {
+				b["reasoning"] = map[string]any{"enabled": false}
+			} else {
+				b["reasoning"] = map[string]any{"effort": req.ReasoningEffort}
+			}
+		}
+	} else if req.ReasoningEffort != "" && req.ReasoningEffort != "none" {
+		b["reasoning_effort"] = req.ReasoningEffort
+	}
+	return b
 }
 
 // ── fake provider (local dev, tests) ─────────────────────────────────────

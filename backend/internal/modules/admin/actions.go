@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,6 +74,7 @@ type (
 		ContextWindow    *int      `json:"context_window,omitempty"`
 		MaxOutput        *int      `json:"max_output,omitempty"`
 		FallbackModelIDs *[]string `json:"fallback_model_ids,omitempty"`
+		ModelSettingsP
 	}
 	StatusP struct {
 		ID     string `json:"id"`
@@ -123,6 +125,7 @@ func (s *Service) exec(ctx context.Context, q string, args ...any) error {
 
 func (s *Service) registry() map[string]action {
 	m := map[string]action{}
+	s.catalogActions(m)
 
 	// ── Money ──
 	m["credits.adjust"] = action{Perm: PermCreditsAdjust,
@@ -282,14 +285,36 @@ func (s *Service) registry() map[string]action {
 			if err != nil {
 				return nil, err
 			}
+			if err := p.ModelSettingsP.validate(); err != nil {
+				return nil, err
+			}
+			if p.DisplayName != nil && strings.TrimSpace(*p.DisplayName) == "" {
+				return nil, errField("model name is required")
+			}
+			if p.Tier != nil && !slices.Contains(tiers, *p.Tier) {
+				return nil, errField("tier must be lite, standard or frontier")
+			}
+			if (p.ContextWindow != nil && *p.ContextWindow < 1000) || (p.MaxOutput != nil && *p.MaxOutput < 256) {
+				return nil, errField("context window must be ≥ 1,000 and max output ≥ 256")
+			}
 			var fb any
 			if p.FallbackModelIDs != nil {
 				fb = "{" + strings.Join(*p.FallbackModelIDs, ",") + "}"
 			}
-			return nil, s.exec(ctx, `UPDATE app.models SET display_name = COALESCE(?, display_name), description = COALESCE(?, description),
+			if err := s.exec(ctx, `UPDATE app.models SET display_name = COALESCE(?, display_name), description = COALESCE(?, description),
 				tier = COALESCE(?, tier), sort = COALESCE(?, sort), context_window = COALESCE(?, context_window), max_output = COALESCE(?, max_output),
 				fallback_model_ids = COALESCE(CAST(? AS text[]), fallback_model_ids) WHERE id = ?`,
-				p.DisplayName, p.Description, p.Tier, p.Sort, p.ContextWindow, p.MaxOutput, fb, p.ModelID)
+				p.DisplayName, p.Description, p.Tier, p.Sort, p.ContextWindow, p.MaxOutput, fb, p.ModelID); err != nil {
+				return nil, err
+			}
+			if p.Modes != nil {
+				// A model that no longer serves a modality cannot stay its default.
+				if err := s.db.Conn(ctx).Exec(`DELETE FROM app.modality_defaults WHERE model_id = ? AND NOT (modality = ANY(CAST(? AS text[])))`,
+					p.ModelID, "{"+strings.Join(*p.Modes, ",")+"}").Error; err != nil {
+					return nil, err
+				}
+			}
+			return nil, s.applySettings(ctx, p.ModelID, p.ModelSettingsP)
 		}}
 
 	// Kill switches are single-control emergency levers (audited).

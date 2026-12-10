@@ -160,8 +160,9 @@ export function More({ more, loading }: { more?: () => void; loading: boolean })
 }
 
 // ── Dialog with mandatory reason ──
-export function ActionDialog({ title, note, confirm = 'Confirm', danger, dual, children, onSubmit, onClose }: {
+export function ActionDialog({ title, note, confirm = 'Confirm', danger, dual, wide, children, onSubmit, onClose }: {
   title: string
+  wide?: boolean
   note?: ReactNode
   confirm?: string
   danger?: boolean
@@ -199,7 +200,7 @@ export function ActionDialog({ title, note, confirm = 'Confirm', danger, dual, c
   }
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog card" role="dialog" aria-modal="true" aria-label={title} onSubmit={go}>
+      <form className={'dialog card' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} onSubmit={go}>
         <h3>{title}</h3>
         {note && <div className="small muted">{note}</div>}
         {children}

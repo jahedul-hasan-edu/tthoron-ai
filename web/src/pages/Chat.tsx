@@ -5,14 +5,15 @@ import remarkGfm from 'remark-gfm'
 import { api, ApiError, credits, idem, post, stream, type Conversation, type Message, type Model } from '../api'
 import { useSession } from '../session'
 
-// Starter prompts drawn from the launch customer categories (00 §3).
+// Starter prompts drawn from the launch customer categories (00 §3). `id` is the prompt category
+// (admin-managed system prompt) a chat started from the starter uses.
 const STARTERS = [
-  { cat: 'Students', text: 'Explain photosynthesis simply for a class 8 student, with a short quiz at the end.' },
-  { cat: 'Job seekers', text: 'Give me 10 BCS preliminary practice questions on Bangladesh affairs with answers.' },
-  { cat: 'Content creators', text: 'Write 5 catchy Facebook captions in Bangla for a winter pitha festival post.' },
-  { cat: 'Small business', text: 'Write a product description for handmade jamdani sarees for my online shop.' },
-  { cat: 'Language learners', text: 'Correct the grammar in this IELTS Task 2 paragraph and explain each fix: ' },
-  { cat: 'Health & wellness', text: 'Explain what HbA1c on a blood test report means, in plain language.' },
+  { id: 'students', cat: 'Students', text: 'Explain photosynthesis simply for a class 8 student, with a short quiz at the end.' },
+  { id: 'job_seekers', cat: 'Job seekers', text: 'Give me 10 BCS preliminary practice questions on Bangladesh affairs with answers.' },
+  { id: 'content_creators', cat: 'Content creators', text: 'Write 5 catchy Facebook captions in Bangla for a winter pitha festival post.' },
+  { id: 'small_business', cat: 'Small business', text: 'Write a product description for handmade jamdani sarees for my online shop.' },
+  { id: 'language_learners', cat: 'Language learners', text: 'Correct the grammar in this IELTS Task 2 paragraph and explain each fix: ' },
+  { id: 'health', cat: 'Health & wellness', text: 'Explain what HbA1c on a blood test report means, in plain language.' },
 ]
 
 const tierLabel = { lite: 'Lite', standard: 'Standard', frontier: 'Frontier' } as const
@@ -23,13 +24,14 @@ type Live = { genId: string | null; text: string; status: 'streaming' | 'done'; 
 export default function Chat({ onChanged }: { onChanged: () => void }) {
   const { id } = useParams()
   const nav = useNavigate()
-  const { me, wallet, models, refresh } = useSession()
+  const { me, wallet, models, defaults, categories, refresh } = useSession()
   const [convId, setConvId] = useState<string | undefined>(id)
   const [msgs, setMsgs] = useState<Message[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [pendingUser, setPendingUser] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [modelId, setModelId] = useState('')
+  const [categoryId, setCategoryId] = useState('')
   const [error, setError] = useState<ApiError | null>(null)
   const createdRef = useRef<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -50,23 +52,26 @@ export default function Chat({ onChanged }: { onChanged: () => void }) {
     setError(null)
     if (!id) {
       setMsgs([])
+      setCategoryId('')
       return
     }
     Promise.all([api<Conversation>(`/v1/conversations/${id}`), api<{ items: Message[] }>(`/v1/conversations/${id}/messages`)])
       .then(([c, r]) => {
         setMsgs(r.items)
         if (c.model_id) setModelId(c.model_id)
+        setCategoryId(c.category_id ?? '')
       })
       .catch(() => nav('/', { replace: true }))
   }, [id, nav])
 
-  // Default lens: first allowed model.
+  // Default lens: the backend's default text model when the plan allows it, else the first allowed one.
   useEffect(() => {
     if (!modelId && ent && models.length) {
-      const first = models.find(allowed)
+      const def = models.find((m) => m.id === defaults.text)
+      const first = def && allowed(def) ? def : models.find(allowed)
       if (first) setModelId(first.id)
     }
-  }, [ent, models, modelId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ent, models, modelId, defaults]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = scrollRef.current
@@ -92,7 +97,7 @@ export default function Chat({ onChanged }: { onChanged: () => void }) {
     let cid = convId
     try {
       if (!cid) {
-        const c = await post<Conversation>('/v1/conversations', { model_id: model.id })
+        const c = await post<Conversation>('/v1/conversations', { model_id: model.id, category_id: categoryId || undefined })
         cid = c.id
         createdRef.current = c.id
         setConvId(c.id)
@@ -141,14 +146,23 @@ export default function Chat({ onChanged }: { onChanged: () => void }) {
       <div className="thread" ref={scrollRef} aria-live="polite">
         {empty ? (
           <div className="empty">
-            <span className="knot" style={{ width: 16, height: 16 }} aria-hidden />
+            <span className="knot" style={{ width: 44, height: 44 }} aria-hidden />
             <h1>What can I help with{me ? `, ${me.display_name}` : ''}?</h1>
             <p className="muted" style={{ margin: 0 }}>
               Ask in English or বাংলা. You'll see the cost before you send.
             </p>
+            {categories.length > 0 && (
+              <div className="cats" role="radiogroup" aria-label="Category">
+                {[{ id: '', name: 'General' }, ...categories].map((c) => (
+                  <button key={c.id} role="radio" aria-checked={categoryId === c.id} className={'cat' + (categoryId === c.id ? ' on' : '')} onClick={() => setCategoryId(c.id)}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="starters">
               {STARTERS.map((s) => (
-                <button key={s.cat} className="starter" onClick={() => { setInput(s.text); taRef.current?.focus() }}>
+                <button key={s.cat} className="starter" onClick={() => { setInput(s.text); if (categories.some((c) => c.id === s.id)) setCategoryId(s.id); taRef.current?.focus() }}>
                   <b>{s.cat}</b>
                   {s.text}
                 </button>

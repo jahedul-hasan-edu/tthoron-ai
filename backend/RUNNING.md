@@ -63,6 +63,22 @@ Sign in at `http://localhost:1001/admin`: the email code (shown on screen in loc
 QR code with an authenticator app. Add a second admin from the console's **Admins** page; that
 needs another admin's approval, so for the very first pair create both with the CLI.
 
+### Models, providers and system prompts (Catalog page)
+
+- **Models**: model ID, name, provider, provider model ID, context window, max output, cost type
+  (low/medium/high), temperature, top p, top k, reasoning effort, base URL, timeout, empty-reply
+  retries, enabled/disabled, and which of text / image / video it serves. A new model starts
+  disabled: publish its price (second admin approves), then enable it.
+- **Defaults**: one default model per text / image / video. Web and mobile preselect it, and a chat
+  sent without a model uses the text default.
+- **Providers**: any OpenAI-compatible API. Set its base URL and the *name* of the env var holding
+  its key; put the key in `backend/.env` (or the server's `.env`) and restart. Add the provider to a
+  plan's `upstreams` so that plan's users can reach it.
+- **System prompts**: "General" goes to every chat; the conversation's category prompt is added
+  after it. Disabling a category hides it in the apps and stops its prompt.
+
+Changes reach the API within 30 seconds (catalog cache).
+
 Roles: `support`, `finance`, `trust_safety`, `catalog`, `superadmin`. Price, plan, top-up pack and
 role changes, credit adjustments over 1,000 credits and refunds over ৳1,000 wait in **Approvals**
 until a different admin approves them. Kill switches, suspensions, flags and settings apply at
@@ -99,7 +115,7 @@ when many instances would exhaust `max_connections`. Behind a pooler, `statement
 | Payments | Idempotent intents, ৳5 minimum, exactly-once fulfilment, gateway fee captured. **Gateway is a local test checkout**; SSLCommerz/bKash/Nagad adapters: later |
 | Chat | SSE per 01 §6.3, reattach (`Last-Event-ID`), cancel, idempotent sends, entitlement + D-11, concurrency slots, RPM limits |
 | Safety | Keyword health/emergency guardrail; Llama Guard–class classifier: later |
-| Admin | Console at `/admin`: users, wallets and credit adjustments, payments and refunds, subscriptions, catalog (models, prices, plans, packs, kill switches), finance (FX, infra, margin), usage, flags and settings, approvals, audit log, admins. Email OTP + TOTP sign-in stands in for OIDC SSO. Refunds reverse credits only; real gateway refund calls come with the gateway adapters |
+| Admin | Console at `/admin`: users, wallets and credit adjustments, payments and refunds, subscriptions, catalog (models and their settings, text/image/video defaults, providers, category system prompts, prices, plans, packs, kill switches), finance (FX, infra, margin), usage, flags and settings, approvals, audit log, admins. Email OTP + TOTP sign-in stands in for OIDC SSO. Refunds reverse credits only; real gateway refund calls come with the gateway adapters |
 | Not yet | Images, video, documents, agents, Weave, moderation queue, River jobs, Redis Streams fan-out (in-process hub today), OpenAPI codegen |
 
 Code layout is simplified to one package per module (`internal/modules/<m>`) instead of the

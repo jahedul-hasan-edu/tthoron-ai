@@ -164,6 +164,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .lens option { color: #14161c; }
 .empty { display: grid; place-items: center; text-align: center; gap: 16px; padding: 64px 16px 0; }
+.cats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 760px; }
+.cat { background: var(--surface); border: 1px solid var(--hairline); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--ink-muted); cursor: pointer; }
+.cat:hover { border-color: var(--brand); }
+.cat.on { background: var(--brand-surface); border-color: var(--brand); color: var(--on-brand-surface); font-weight: 600; }
 .starters { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-width: 760px; width: 100%; }
 .starter { text-align: left; background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; padding: 12px; cursor: pointer; }
 .starter:hover { border-color: var(--brand); }

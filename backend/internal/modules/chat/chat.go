@@ -42,6 +42,7 @@ type Conversation struct {
 	Title         string     `json:"title"`
 	Mode          string     `json:"mode"`
 	ModelID       *string    `json:"model_id"`
+	CategoryID    *string    `json:"category_id"`
 	HeadMessageID *uuid.UUID `json:"head_message_id"`
 	Pinned        bool       `json:"pinned"`
 	Archived      bool       `json:"archived"`
@@ -63,22 +64,28 @@ type Message struct {
 	CreatedAt    time.Time  `json:"created_at"`
 }
 
-const convCols = "id, title, mode, model_id, head_message_id, pinned, archived, last_message_at, created_at"
+const convCols = "id, title, mode, model_id, category_id, head_message_id, pinned, archived, last_message_at, created_at"
 
-func (s *Service) create(ctx context.Context, userID, wsID uuid.UUID, modelID, mode string) (Conversation, error) {
+func (s *Service) create(ctx context.Context, userID, wsID uuid.UUID, modelID, mode, categoryID string) (Conversation, error) {
 	if mode == "" {
 		mode = "chat"
 	}
-	var mid *string
+	var mid, cid *string
 	if modelID != "" {
 		if _, err := s.cat.Model(ctx, modelID); err != nil {
 			return Conversation{}, err
 		}
 		mid = &modelID
 	}
-	c := Conversation{ID: ids.New(), Mode: mode, ModelID: mid, LastMessageAt: time.Now(), CreatedAt: time.Now()}
-	return c, s.db.Conn(ctx).Exec(`INSERT INTO app.conversations (id, workspace_id, user_id, mode, model_id) VALUES (?, ?, ?, ?, ?)`,
-		c.ID, wsID, userID, mode, mid).Error
+	if categoryID != "" {
+		if err := s.cat.Category(ctx, categoryID); err != nil {
+			return Conversation{}, err
+		}
+		cid = &categoryID
+	}
+	c := Conversation{ID: ids.New(), Mode: mode, ModelID: mid, CategoryID: cid, LastMessageAt: time.Now(), CreatedAt: time.Now()}
+	return c, s.db.Conn(ctx).Exec(`INSERT INTO app.conversations (id, workspace_id, user_id, mode, model_id, category_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		c.ID, wsID, userID, mode, mid, cid).Error
 }
 
 func (s *Service) get(ctx context.Context, userID, id uuid.UUID) (Conversation, error) {
@@ -151,6 +158,7 @@ func (s *Service) path(ctx context.Context, convID uuid.UUID, head *uuid.UUID, l
 
 type patchReq struct {
 	Title    *string `json:"title"`
+	Category *string `json:"category_id"` // "" clears it (general prompt only)
 	Pinned   *bool   `json:"pinned"`
 	Archived *bool   `json:"archived"`
 	Deleted  *bool   `json:"deleted"`
@@ -167,6 +175,16 @@ func (s *Service) patch(ctx context.Context, userID, id uuid.UUID, r patchReq) (
 	}
 	if r.Pinned != nil {
 		set["pinned"] = *r.Pinned
+	}
+	if r.Category != nil {
+		if err := s.cat.Category(ctx, *r.Category); err != nil {
+			return Conversation{}, err
+		}
+		if *r.Category == "" {
+			set["category_id"] = nil
+		} else {
+			set["category_id"] = *r.Category
+		}
 	}
 	if r.Archived != nil {
 		set["archived"] = *r.Archived
@@ -206,14 +224,15 @@ func (s *Service) Register(authed *gin.RouterGroup) {
 	}))
 	authed.POST("/conversations", httpx.Handle(func(c *gin.Context) (Conversation, error) {
 		var req struct {
-			ModelID string `json:"model_id"`
-			Mode    string `json:"mode"`
+			ModelID    string `json:"model_id"`
+			Mode       string `json:"mode"`
+			CategoryID string `json:"category_id"`
 		}
 		if !httpx.Bind(c, &req) {
 			return Conversation{}, httpx.ErrHandled
 		}
 		p := httpx.P(c)
-		return s.create(c.Request.Context(), p.UserID, p.WorkspaceID, req.ModelID, req.Mode)
+		return s.create(c.Request.Context(), p.UserID, p.WorkspaceID, req.ModelID, req.Mode, req.CategoryID)
 	}))
 	authed.GET("/conversations/:id", httpx.Handle(func(c *gin.Context) (Conversation, error) {
 		id, err := httpx.ParamUUID(c, "id")

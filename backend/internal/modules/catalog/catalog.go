@@ -5,6 +5,8 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,8 +30,38 @@ type Model struct {
 	MaxOutput       int             `json:"max_output"`
 	Status          string          `json:"status"`
 	Sort            int             `json:"sort"`
+	Modes           []string        `json:"modes"`     // text, image, video
+	CostType        string          `json:"cost_type"` // low, medium, high
 	Price           Price           `json:"price"`
+
+	// Runtime settings: server-side only.
+	Settings Settings `json:"-"`
 }
+
+// Settings are the admin-managed knobs the gateway applies to every request for a model.
+type Settings struct {
+	Temperature     *float64
+	TopP            *float64
+	TopK            *int
+	ReasoningEffort string // "" = provider default
+	BaseURL         string // model override, else the provider's, else the env default
+	KeyEnv          string // env var holding the provider's API key
+	EmptyRetries    int
+	Timeout         time.Duration
+}
+
+// Serves reports whether the model is assigned to a modality.
+func (m Model) Serves(modality string) bool { return slices.Contains(m.Modes, modality) }
+
+// Category is a system-prompt category. Prompt text is server-side only.
+type Category struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Prompt string `json:"-"`
+}
+
+// GeneralCategory applies to every conversation; a conversation's own category adds to it.
+const GeneralCategory = "general"
 
 type Price struct {
 	ID         uuid.UUID `json:"id"`
@@ -74,6 +106,8 @@ type Service struct {
 	models   []Model
 	plans    []Plan
 	products []Product
+	defaults map[string]string // modality -> model id
+	cats     []Category
 }
 
 func New(d *db.DB) *Service { return &Service{db: d} }
@@ -89,7 +123,9 @@ func (s *Service) load(ctx context.Context) error {
 	var models []Model
 	rows, err := s.db.Pool.Query(ctx, `
 		SELECT m.id, m.provider_id, m.provider_model_id, m.display_name, m.description, m.tier, m.capabilities,
-		       m.context_window, m.max_output, m.status, m.sort,
+		       m.context_window, m.max_output, m.status, m.sort, m.modes, m.cost_type,
+		       m.temperature, m.top_p, m.top_k, COALESCE(m.reasoning_effort, ''), COALESCE(NULLIF(m.base_url, ''), pr.base_url),
+		       pr.api_key_env, m.empty_retries, m.timeout_s,
 		       p.id, p.in_mc_per_1k, p.out_mc_per_1k, p.image_mc
 		FROM app.models m
 		JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now()
@@ -101,11 +137,18 @@ func (s *Service) load(ctx context.Context) error {
 	}
 	for rows.Next() {
 		var m Model
+		var temp, topP *float64
+		var timeoutS int
+		st := &m.Settings
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderModelID, &m.DisplayName, &m.Description, &m.Tier, &m.Capabilities,
-			&m.ContextWindow, &m.MaxOutput, &m.Status, &m.Sort, &m.Price.ID, &m.Price.InMCPer1k, &m.Price.OutMCPer1k, &m.Price.ImageMC); err != nil {
+			&m.ContextWindow, &m.MaxOutput, &m.Status, &m.Sort, &m.Modes, &m.CostType,
+			&temp, &topP, &st.TopK, &st.ReasoningEffort, &st.BaseURL, &st.KeyEnv, &st.EmptyRetries, &timeoutS,
+			&m.Price.ID, &m.Price.InMCPer1k, &m.Price.OutMCPer1k, &m.Price.ImageMC); err != nil {
 			rows.Close()
 			return err
 		}
+		st.Temperature, st.TopP = temp, topP
+		st.Timeout = time.Duration(timeoutS) * time.Second
 		models = append(models, m)
 	}
 	rows.Close()
@@ -117,8 +160,21 @@ func (s *Service) load(ctx context.Context) error {
 	if err := s.db.Conn(ctx).Raw(`SELECT id, kind, price_poisha, credits_mc FROM app.products WHERE active ORDER BY price_poisha`).Scan(&products).Error; err != nil {
 		return err
 	}
+	type defRow struct{ Modality, ModelID string }
+	var defs []defRow
+	if err := s.db.Conn(ctx).Raw(`SELECT modality, model_id FROM app.modality_defaults`).Scan(&defs).Error; err != nil {
+		return err
+	}
+	defaults := map[string]string{}
+	for _, d := range defs {
+		defaults[d.Modality] = d.ModelID
+	}
+	var cats []Category
+	if err := s.db.Conn(ctx).Raw(`SELECT id, name, system_prompt AS prompt FROM app.prompt_categories WHERE active ORDER BY sort, name`).Scan(&cats).Error; err != nil {
+		return err
+	}
 	s.mu.Lock()
-	s.models, s.plans, s.products, s.at = models, plans, products, time.Now()
+	s.models, s.plans, s.products, s.defaults, s.cats, s.at = models, plans, products, defaults, cats, time.Now()
 	s.mu.Unlock()
 	return nil
 }
@@ -150,6 +206,84 @@ func (s *Service) Model(ctx context.Context, id string) (Model, error) {
 		}
 	}
 	return Model{}, apperr.New(apperr.Validation, "unknown model", map[string]any{"model_id": id})
+}
+
+// ModelsFor lists the enabled models assigned to a modality ("" = all).
+func (s *Service) ModelsFor(ctx context.Context, modality string) ([]Model, error) {
+	ms, err := s.Models(ctx)
+	if err != nil || modality == "" {
+		return ms, err
+	}
+	out := make([]Model, 0, len(ms))
+	for _, m := range ms {
+		if m.Serves(modality) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// Defaults maps each modality to its default model id (only enabled models assigned to it).
+func (s *Service) Defaults(ctx context.Context) (map[string]string, error) {
+	ms, err := s.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := map[string]string{}
+	for mod, id := range s.defaults {
+		for _, m := range ms {
+			if m.ID == id && m.Serves(mod) {
+				out[mod] = id
+			}
+		}
+	}
+	return out, nil
+}
+
+// Categories lists the active prompt categories, "general" first.
+func (s *Service) Categories(ctx context.Context) ([]Category, error) {
+	if err := s.load(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cats, nil
+}
+
+// SystemPrompt joins the general prompt with the category's (either may be off or missing).
+func (s *Service) SystemPrompt(ctx context.Context, categoryID string) (string, error) {
+	cats, err := s.Categories(ctx)
+	if err != nil {
+		return "", err
+	}
+	var parts []string
+	for _, id := range []string{GeneralCategory, categoryID} {
+		for _, c := range cats {
+			if c.ID == id && id != "" && strings.TrimSpace(c.Prompt) != "" && !slices.Contains(parts, c.Prompt) {
+				parts = append(parts, strings.TrimSpace(c.Prompt))
+			}
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// Category validates a category id for use on a conversation ("" is allowed: general only).
+func (s *Service) Category(ctx context.Context, id string) error {
+	if id == "" {
+		return nil
+	}
+	cats, err := s.Categories(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cats {
+		if c.ID == id {
+			return nil
+		}
+	}
+	return apperr.New(apperr.Validation, "unknown category", map[string]any{"category_id": id})
 }
 
 func (s *Service) Plans(ctx context.Context) ([]Plan, error) {
@@ -192,9 +326,27 @@ func (s *Service) Product(ctx context.Context, id string) (Product, error) {
 func EstimateTokens(text string) int { return len([]rune(text))/4 + 4 }
 
 func (s *Service) Register(pub, authed *gin.RouterGroup) {
+	// ?modality=text|image|video filters; defaults are what the apps preselect (backend decides).
 	pub.GET("/models", httpx.Handle(func(c *gin.Context) (any, error) {
-		ms, err := s.Models(c.Request.Context())
-		return gin.H{"items": ms}, err
+		ms, err := s.ModelsFor(c.Request.Context(), c.Query("modality"))
+		if err != nil {
+			return nil, err
+		}
+		defs, err := s.Defaults(c.Request.Context())
+		return gin.H{"items": ms, "defaults": defs}, err
+	}))
+	pub.GET("/prompt-categories", httpx.Handle(func(c *gin.Context) (any, error) {
+		cats, err := s.Categories(c.Request.Context())
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Category, 0, len(cats))
+		for _, x := range cats {
+			if x.ID != GeneralCategory {
+				out = append(out, x)
+			}
+		}
+		return gin.H{"items": out}, nil
 	}))
 	pub.GET("/plans", httpx.Handle(func(c *gin.Context) (any, error) {
 		ps, err := s.Plans(c.Request.Context())

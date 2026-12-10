@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"time"
 
@@ -529,6 +530,15 @@ type modelRow struct {
 	Status           string          `json:"status"`
 	Sort             int             `json:"sort"`
 	FallbackModelIDs json.RawMessage `json:"fallback_model_ids"`
+	Modes            json.RawMessage `json:"modes"`
+	CostType         string          `json:"cost_type"`
+	Temperature      *float64        `json:"temperature"`
+	TopP             *float64        `json:"top_p"`
+	TopK             *int            `json:"top_k"`
+	ReasoningEffort  *string         `json:"reasoning_effort"`
+	BaseURL          string          `json:"base_url"`
+	EmptyRetries     int             `json:"empty_retries"`
+	TimeoutS         int             `json:"timeout_s"`
 	PriceID          *uuid.UUID      `json:"price_id"`
 	InMCPer1k        *int64          `json:"in_mc_per_1k" gorm:"column:in_mc_per_1k"`
 	OutMCPer1k       *int64          `json:"out_mc_per_1k" gorm:"column:out_mc_per_1k"`
@@ -540,6 +550,7 @@ type modelRow struct {
 func (s *Service) models(c *gin.Context, _ *Actor) (any, error) {
 	rows, err := list[modelRow](c.Request.Context(), s.db, `SELECT m.id, m.provider_id, pr.status AS provider_status, m.provider_model_id, m.display_name,
 		m.description, m.tier, m.context_window, m.max_output, m.status, m.sort, to_jsonb(m.fallback_model_ids) AS fallback_model_ids,
+		to_jsonb(m.modes) AS modes, m.cost_type, m.temperature, m.top_p, m.top_k, m.reasoning_effort, m.base_url, m.empty_retries, m.timeout_s,
 		p.id AS price_id, p.in_mc_per_1k, p.out_mc_per_1k, p.image_mc, p.effective_from AS price_from,
 		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'pricing.publish' AND a.payload->>'model_id' = m.id) AS pending_price
 		FROM app.models m JOIN app.providers pr ON pr.id = m.provider_id
@@ -564,13 +575,20 @@ func (s *Service) prices(c *gin.Context, _ *Actor) (any, error) {
 
 func (s *Service) providers(c *gin.Context, _ *Actor) (any, error) {
 	type row struct {
-		ID     string `json:"id"`
-		Name   string `json:"name"`
-		Status string `json:"status"`
-		Models int    `json:"models"`
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		Status    string `json:"status"`
+		Models    int    `json:"models"`
+		BaseURL   string `json:"base_url"`
+		APIKeyEnv string `json:"api_key_env"`
+		KeySet    bool   `json:"key_set"` // whether the named env var is set on this server (the value is never shown)
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.status, (SELECT count(*) FROM app.models m WHERE m.provider_id = p.id) AS models
+	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.status, p.base_url, p.api_key_env,
+		(SELECT count(*) FROM app.models m WHERE m.provider_id = p.id) AS models
 		FROM app.providers p ORDER BY p.id`)
+	for i := range rows {
+		rows[i].KeySet = rows[i].APIKeyEnv != "" && os.Getenv(rows[i].APIKeyEnv) != ""
+	}
 	return gin.H{"items": rows}, err
 }
 

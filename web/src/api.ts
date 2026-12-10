@@ -174,12 +174,15 @@ export type Model = {
   context_window: number
   max_output: number
   status: string
+  modes: ('text' | 'image' | 'video')[]
+  cost_type: 'low' | 'medium' | 'high'
   price: { in_mc_per_1k: number; out_mc_per_1k: number }
 }
+export type Category = { id: string; name: string }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- plan entitlements carry extra, plan-specific keys
 export type Plan = { id: string; name: string; rank: number; price_poisha: number; monthly_credits_mc: number; entitlements: Entitlements & Record<string, any> }
 export type Product = { id: string; kind: string; price_poisha: number; credits_mc: number }
-export type Conversation = { id: string; title: string; model_id: string | null; pinned: boolean; last_message_at: string }
+export type Conversation = { id: string; title: string; model_id: string | null; category_id: string | null; pinned: boolean; last_message_at: string }
 export type Message = {
   id: string
   role: 'user' | 'assistant'
