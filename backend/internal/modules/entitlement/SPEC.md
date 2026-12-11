@@ -34,7 +34,7 @@ entitlement/
 
 ## 3. Domain model
 ```go
-type Set struct { // README §5 fields (canonical) + additions marked *
+type Set struct { // backend/SPEC §5 fields (canonical) + additions marked *
     Plan string; Tiers TierSet; Upstreams []string /* openrouter|huggingface */; MaxConcurrent int; GenRPM int; MaxInputTokens int; WeaveMax int
     ImagesPerDay int; FileMaxBytes int64; FileMaxPages int; DocsPerDay int; AgentCap int; DeviceCap int
     HistoryRetentionDays int; Restricted bool; RestrictedUntil time.Time

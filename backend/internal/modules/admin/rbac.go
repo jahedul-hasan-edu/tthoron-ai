@@ -9,6 +9,7 @@ const (
 	PermSelf            Perm = "self" // any signed-in admin; not audited as a read
 	PermOverview        Perm = "overview:read"
 	PermUsersRead       Perm = "users:read"
+	PermUsersWrite      Perm = "users:write" // create, edit and delete users and their devices
 	PermSessionsRevoke  Perm = "users:sessions_revoke"
 	PermUsersSuspend    Perm = "users:suspend"
 	PermEntitlements    Perm = "entitlements:write"
@@ -37,7 +38,7 @@ var rolePerms = map[string][]Perm{
 		PermUsageRead, PermApprovalsRead, PermAuditRead},
 	"finance": {PermOverview, PermUsersRead, PermCreditsAdjust, PermPaymentsRead, PermRefunds, PermSubsWrite,
 		PermCatalogRead, PermFinanceRead, PermFinanceWrite, PermUsageRead, PermApprovalsRead, PermApprovalsDecide, PermAuditRead},
-	"trust_safety": {PermOverview, PermUsersRead, PermSessionsRevoke, PermUsersSuspend, PermEntitlements,
+	"trust_safety": {PermOverview, PermUsersRead, PermUsersWrite, PermSessionsRevoke, PermUsersSuspend, PermEntitlements,
 		PermUsageRead, PermApprovalsRead, PermApprovalsDecide, PermAuditRead},
 	"catalog": {PermOverview, PermCatalogRead, PermCatalogWrite, PermPricingWrite, PermKillswitch,
 		PermFinanceRead, PermUsageRead, PermApprovalsRead, PermApprovalsDecide, PermAuditRead},

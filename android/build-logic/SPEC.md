@@ -37,13 +37,13 @@ android/
 | `tthoron.android.application.compose` | `:app` | Kotlin Compose compiler plugin, stability config, compiler reports when `-PcomposeReports` |
 | `tthoron.android.library` | Android `core` libs | Same SDK/toolchain, `consumer-rules.pro`, flavor-less (`missingDimensionStrategy`), resource prefix off, unit-test Robolectric options |
 | `tthoron.android.library.compose` | `designsystem`, `ui`, `billing`, `security` (UI helpers) | Compose + previews + Roborazzi plugin |
-| `tthoron.android.feature` | every `:feature:*` | library + library.compose + hilt. **Adds the default deps exactly per README §4** (`:core:{common, model, domain, ui, designsystem, navigation, analytics}`), `hilt-navigation-compose`, `lifecycle-runtime-compose`, `kotlinx-serialization` (routes). Test deps from `:core:testing`. |
+| `tthoron.android.feature` | every `:feature:*` | library + library.compose + hilt. **Adds the default deps exactly per android/SPEC §4** (`:core:{common, model, domain, ui, designsystem, navigation, analytics}`), `hilt-navigation-compose`, `lifecycle-runtime-compose`, `kotlinx-serialization` (routes). Test deps from `:core:testing`. |
 | `tthoron.android.hilt` | modules with DI | KSP + Hilt (`com.google.dagger.hilt.android`) |
 | `tthoron.android.room` | `:core:database` | Room Gradle plugin, `schemaDirectory("$projectDir/schemas")`, KSP |
 | `tthoron.jvm.library` | `:core:{common, model, domain}` | `kotlin("jvm")`, Java 17. **Fails the build if any `com.android`/`androidx` (non-JVM) artifact is on the classpath** (allowlist: `androidx.paging:paging-common`). |
 | `tthoron.android.test` | `:benchmark` | `com.android.test`, `targetProjectPath = ":app"`, `androidx.baselineprofile` |
 | `tthoron.quality` | root (applied to all) | detekt (+ `io.nlopez.compose.rules:detekt`), spotless (ktlint), Android Lint (`warningsAsErrors` for custom IDs, `lintChecks(project(":lint-rules"))`, `abortOnError = true`, baseline per module) |
-| `tthoron.module.graph` | root | Task `checkModuleGraph`: walks `project` dependencies and fails on any edge not allowed by README §4 (rules encoded in `ModuleGraphRules.kt`). Also `generateModuleGraph` (Mermaid, `docs/module-graph.md`). |
+| `tthoron.module.graph` | root | Task `checkModuleGraph`: walks `project` dependencies and fails on any edge not allowed by android/SPEC §4 (rules encoded in `ModuleGraphRules.kt`). Also `generateModuleGraph` (Mermaid, `docs/module-graph.md`). |
 | `tthoron.manifest.audit` | `:app` | Task `auditMergedManifest` per variant: the permission set must equal `:app` SPEC §4.1 plus the library allowlist. Every component except `MainActivity` must have `exported = false`. |
 | `tthoron.compose.stability` | root | Task `checkComposeStability`: parses compiler reports (`*-composables.txt`) for `:core:designsystem` and `:core:ui`. Fails on any `restartable` and non-`skippable` composable with an `unstable` parameter not listed in `compose-stability-baseline.txt`. |
 

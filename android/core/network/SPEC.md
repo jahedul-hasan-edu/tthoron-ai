@@ -40,7 +40,7 @@ openapi-generator config: ../../build-logic/… task `:core:network:openApiGener
 ## 3. Public API
 
 ```kotlin
-// canonical (android/README §5)
+// canonical (android/SPEC §5)
 class AccessTokenHolder @Inject constructor(...) {
     fun peek(): AccessToken?                                  // in-memory only; never persisted
     fun set(token: AccessToken)                               // after sign-in / refresh

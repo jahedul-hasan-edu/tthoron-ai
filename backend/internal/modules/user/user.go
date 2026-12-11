@@ -68,6 +68,7 @@ func (s *Service) me(ctx context.Context, userID, wsID uuid.UUID, risk string) (
 }
 
 func (s *Service) Register(authed *gin.RouterGroup) {
+	s.registerDevices(authed)
 	authed.GET("/me", httpx.Handle(func(c *gin.Context) (Me, error) {
 		p := httpx.P(c)
 		return s.me(c.Request.Context(), p.UserID, p.WorkspaceID, p.RiskTier)

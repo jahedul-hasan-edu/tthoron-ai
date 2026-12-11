@@ -75,7 +75,7 @@ type Rule struct{ Plans []string `json:"plans,omitempty"`; RiskTiers []string `j
 
 ## 4. Ports & contracts
 ```go
-// Facade (README §5 canonical + additions)
+// Facade (backend/SPEC §5 canonical + additions)
 func (s *Service) ForClient(ctx context.Context, p *principal.Principal, appVersion string) (ClientConfig, string /*etag*/, error) // canonical
 func (s *Service) Flag(ctx context.Context, key string, p *principal.Principal, appVersion string) bool  // server-side flag checks
 func (s *Service) Maintenance() MaintenanceState                                                       // httpx L5 gate (no ctx: snapshot read)

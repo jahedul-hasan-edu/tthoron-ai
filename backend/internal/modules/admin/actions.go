@@ -126,6 +126,8 @@ func (s *Service) exec(ctx context.Context, q string, args ...any) error {
 func (s *Service) registry() map[string]action {
 	m := map[string]action{}
 	s.catalogActions(m)
+	s.userActions(m)
+	s.deleteActions(m)
 
 	// ── Money ──
 	m["credits.adjust"] = action{Perm: PermCreditsAdjust,

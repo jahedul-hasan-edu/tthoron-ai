@@ -1,4 +1,4 @@
-// Package app is the composition root: it builds every module and wires the cross-module ports (README §4).
+// Package app is the composition root: it builds every module and wires the cross-module ports (backend/SPEC §4).
 package app
 
 import (

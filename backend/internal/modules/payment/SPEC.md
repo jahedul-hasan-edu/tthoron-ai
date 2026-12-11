@@ -92,7 +92,7 @@ type Verification struct{ GatewayRef, GatewayTxnID, MerchantID, Currency string;
 
 ## 4. Ports & contracts
 
-**Canonical:** `Fulfiller` (backend README §5).
+**Canonical:** `Fulfiller` (backend/SPEC §5).
 
 ```go
 type Fulfiller interface{ Purpose() string; FulfilTx(ctx context.Context, in Intent) error }

@@ -46,7 +46,7 @@ httpx/
 
 ## 3. Domain model
 
-### 3.1 RouteSpec (canonical, README §8; additions marked ✚)
+### 3.1 RouteSpec (canonical, backend/SPEC §8; additions marked ✚)
 
 ```go
 type AuthMode uint8
@@ -118,7 +118,7 @@ type IdemStore interface {
     Abort(ctx context.Context, uid uuid.UUID, key string) error
 }
 type IdemResult struct{ State IdemState /* New|InProgress|Replay|Conflict */; Status int; Body []byte; Ref string }
-// SSE (canonical, README §5)
+// SSE (canonical, backend/SPEC §5)
 func StreamSSE(c *gin.Context, events <-chan sse.Event, opts SSEOptions) error
 type SSEOptions struct{ CoalesceWindow time.Duration /*20ms*/; CoalesceBytes int /*1024*/; Heartbeat time.Duration /*15s*/;
     WriteTimeout time.Duration /*10s per flush*/; OnClose func(reason CloseReason) }

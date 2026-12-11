@@ -36,7 +36,7 @@ class FakeMessageRepository : MessageRepository {
     var sendScript: (SendRequest) -> Flow<StreamEvent> = { flowOf(StreamEvent.Done(1, 0, DoneStatus.Complete)) }
     val threads = MutableStateFlow<Map<ConversationId, List<Message>>>(emptyMap())
     override fun send(request: SendRequest) = sendScript(request).onStart { sent += request }
-    /* every other README §5 method implemented with recorder + controllable result (Outcome) */
+    /* every other android/SPEC §5 method implemented with recorder + controllable result (Outcome) */
 }
 ```
 - **Every fake implements its interface fully** (compile-checked).
@@ -131,7 +131,7 @@ N/A.
 - It lives here and implements the `:core:analytics` API.
 
 ## 12. Tests & acceptance checklist
-- [ ] Every interface in android/README §5 (plus the `:core:domain` additions) has a fake. The compile-time check is `FakesCompletenessTest`, which instantiates all fakes via reflection list.
+- [ ] Every interface in android/SPEC §5 (plus the `:core:domain` additions) has a fake. The compile-time check is `FakesCompletenessTest`, which instantiates all fakes via reflection list.
 - [ ] `SseDispatcher` self-tests: wire format matches 01 §6.3 (golden file). `dropConnection` causes `IOException` client-side. `Last-Event-ID` assertion fails on a mismatch.
 - [ ] `captureMatrix` produces 8 files with the expected names. The `bn` variant actually renders Bengali glyphs (pixel diff vs `en` > threshold).
 - [ ] Color tool: synthetic images with known 60/30/10 shares are reported within ±1 pp. A missing palette file causes a hard failure.

@@ -103,28 +103,11 @@ const approvalSelect = `SELECT p.id, p.action, p.payload, p.payload_hash, p.reas
 	FROM app.admin_approvals p JOIN app.admin_users r ON r.id = p.requested_by LEFT JOIN app.admin_users d ON d.id = p.decided_by`
 
 func (s *Service) approvals(c *gin.Context, _ *Actor) (any, error) {
-	q := approvalSelect + ` WHERE true`
-	var args []any
-	if st := c.Query("status"); st != "" {
-		q += ` AND p.status = ?`
-		args = append(args, st)
-	}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (p.requested_at, p.id) < (?, ?)`
-		args = append(args, t, id)
-	}
-	lim := limitOf(c)
-	q += ` ORDER BY p.requested_at DESC, p.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[approvalRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	var next string
-	if len(rows) == lim {
-		next = encCursor(rows[len(rows)-1].RequestedAt, rows[len(rows)-1].ID.String())
-	}
-	return gin.H{"items": rows, "next_cursor": next}, nil
+	return runList[approvalRow](c, s.db, listing{from: approvalSelect, sort: "requested_at", cols: []col{
+		txt("action").searchable(), txt("status"), txt("reason").searchable(), txt("requester_email").searchable(),
+		txt("requested_by"), tim("requested_at"), txt("decider_email").nullable().searchable(), tim("decided_at").nullable(),
+		tim("executed_at").nullable(), tim("expires_at"), txt("error").nullable().searchable(),
+	}})
 }
 
 // decide approves (then executes) or rejects. The decider must differ from the requester

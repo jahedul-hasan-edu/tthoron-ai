@@ -86,7 +86,7 @@ pending ──complete──▶ uploaded ──scan job──▶ scanning ─┬
 
 ## 4. Ports and contracts
 
-**Facade.** The first two methods are canonical (README §5). The rest are additions.
+**Facade.** The first two methods are canonical (backend/SPEC §5). The rest are additions.
 
 ```go
 func (s *Service) GetReady(ctx context.Context, p principal.Principal, id uuid.UUID) (domain.File, error)

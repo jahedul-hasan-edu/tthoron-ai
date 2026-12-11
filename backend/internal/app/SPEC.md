@@ -5,7 +5,7 @@
 ## 1. Purpose & boundaries
 
 **Owns:**
-- The **composition root**: constructing every platform adapter and module, and wiring implementations to ports (README §4–§5).
+- The **composition root**: constructing every platform adapter and module, and wiring implementations to ports (backend/SPEC §4–§5).
 - Process lifecycle and graceful shutdown.
 - The three binaries.
 - The typed configuration, validated at boot.
@@ -73,7 +73,7 @@ Readiness is an `atomic.Bool`, set true only after: DB ping, Redis ping, catalog
 | 3 | `credit`, `usage`, `file`, `moderation`, `notification` | DB, Tx, Queue, Storage, Push | — |
 | 4 | `payment` | DB, Tx, Queue, gateways (config) | `Fulfillers: []payment.Fulfiller{credit.App(), subscription.App()}` is filled in step 6 (late-bound slice) |
 | 5 | `auth` | user, workspace, Redis, SMS, Email, Integrity | — |
-| 5 | `entitlement` | catalog, workspace, subscription (read), Redis, Inval | **`guard.SetLimitsProvider(entitlement.App())`** (implements README §5 `LimitsProvider`) |
+| 5 | `entitlement` | catalog, workspace, subscription (read), Redis, Inval | **`guard.SetLimitsProvider(entitlement.App())`** (implements backend/SPEC §5 `LimitsProvider`) |
 | 5 | `gateway` | catalog, key secrets, Clock | — |
 | 6 | `subscription` | payment(domain), credit, catalog, Queue | `payment.RegisterFulfiller(subscription.App())`, `payment.RegisterFulfiller(credit.TopupFulfiller())` |
 | 6 | `document` | file, gateway.Router (Embed), credit | — |
@@ -100,7 +100,7 @@ Readiness is an `atomic.Bool`, set true only after: DB ping, Redis ping, catalog
 | Binary | Runs | Must not run |
 |--------|------|--------------|
 | `api` | Public HTTP server, admin listener (if `ADMIN_ENABLED`), internal ops mux, Generation Manager, River **insert-only** client, cache invalidation subscribers, provider connection pre-warm | River workers, periodic jobs |
-| `worker` | River client with all `Modules.*.Jobs()` (queues and sizes per 01 §7.2), periodic jobs (README §7), internal ops mux | Public HTTP |
+| `worker` | River client with all `Modules.*.Jobs()` (queues and sizes per 01 §7.2), periodic jobs (backend/SPEC §7), internal ops mux | Public HTTP |
 | `migrate` | goose against `DB_MIGRATOR_DSN` (role `app_migrator`), commands `up`, `up-to N`, `down 1`, `status`, `validate` | Anything else |
 
 ### 5.2 Startup sequence (api)
@@ -153,7 +153,7 @@ N/A. This package opens pools (via `platform/db`) and owns no tables.
 
 The `worker` registers `JobDef`s from all modules. `boot_test` asserts:
 - kinds are unique
-- every kind in README §7 is registered
+- every kind in backend/SPEC §7 is registered
 - each queue exists with the configured `MaxWorkers`
 
 ## 9. Concurrency & performance

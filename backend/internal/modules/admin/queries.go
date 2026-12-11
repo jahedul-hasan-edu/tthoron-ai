@@ -95,28 +95,27 @@ func (s *Service) generations(c *gin.Context, _ *Actor) (any, error) {
 		COALESCE(m.in_tokens,0) AS in_tokens, COALESCE(m.out_tokens,0) AS out_tokens, COALESCE(m.credits_mc,0) AS credits_mc
 		FROM app.generations g LEFT JOIN app.messages m ON m.id = g.message_id WHERE true`
 	var args []any
-	for _, f := range []struct{ q, col string }{{"status", "g.status"}, {"model_id", "g.model_id"}, {"user_id", "g.user_id::text"}} {
-		if v := c.Query(f.q); v != "" {
-			q += ` AND ` + f.col + ` = ?`
-			args = append(args, v)
-		}
+	if v := c.Query("user_id"); v != "" {
+		q += ` AND g.user_id::text = ?`
+		args = append(args, v)
 	}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (g.started_at, g.id) < (?, ?)`
-		args = append(args, t, id)
-	}
-	lim := limitOf(c)
-	q += ` ORDER BY g.started_at DESC, g.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[genRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	var next string
-	if len(rows) == lim {
-		next = encCursor(rows[len(rows)-1].StartedAt, rows[len(rows)-1].ID.String())
-	}
-	return gin.H{"items": rows, "next_cursor": next}, nil
+	return runList[genRow](c, s.db, listing{from: q, args: args, sort: "started_at", cols: []col{
+		txt("id").searchable().noSort(), txt("user_id").searchable(), txt("kind"), txt("model_id").searchable(), txt("status"),
+		txt("error_code").nullable().searchable(), tim("started_at"), tim("finished_at").nullable(), num("ttft_ms").nullable(),
+		num("duration_ms").nullable(), num("in_tokens"), num("out_tokens"), num("credits_mc"),
+	}})
+}
+
+// usageModels: per-model usage for the range, as a server-side table.
+func (s *Service) usageModels(c *gin.Context, _ *Actor) (any, error) {
+	return runList[usageRow](c, s.db, listing{from: `SELECT model_id AS key, count(*) AS generations, SUM(in_tokens) AS in_tokens,
+		SUM(out_tokens) AS out_tokens, SUM(credits_mc) AS credits_mc, SUM(provider_cost_usd_micros) AS cost_usdu,
+		count(*) FILTER (WHERE status <> 'complete') AS failed, avg(ttft_ms)::bigint AS avg_ttft
+		FROM app.usage_events WHERE occurred_at > now() - make_interval(days => ?) GROUP BY 1`,
+		args: []any{rangeDays(c)}, id: "key", idText: true, sort: "credits_mc", cols: []col{
+			txt("key").searchable(), num("generations"), num("in_tokens"), num("out_tokens"), num("credits_mc"),
+			num("provider_cost_usd_micros").as("cost_usdu"), num("failed"), num("avg_ttft_ms").as("avg_ttft").nullable(),
+		}})
 }
 
 func rangeDays(c *gin.Context) int {
@@ -165,23 +164,30 @@ func (s *Service) usageReport(c *gin.Context, _ *Actor) (any, error) {
 // ── Users ──
 
 type userRow struct {
-	ID             uuid.UUID  `json:"id"`
-	DisplayName    string     `json:"display_name"`
-	Email          string     `json:"email"`
-	Phone          string     `json:"phone"`
-	Status         string     `json:"status"`
-	RiskTier       string     `json:"risk_tier"`
-	CreatedAt      time.Time  `json:"created_at"`
-	SuspendedUntil *time.Time `json:"suspended_until"`
-	WorkspaceID    *uuid.UUID `json:"workspace_id"`
-	PlanID         string     `json:"plan_id"`
-	BalanceMC      int64      `json:"balance_mc"`
+	ID              uuid.UUID  `json:"id"`
+	DisplayName     string     `json:"display_name"`
+	Email           string     `json:"email"`
+	Phone           string     `json:"phone"`
+	Status          string     `json:"status"`
+	RiskTier        string     `json:"risk_tier"`
+	CreatedAt       time.Time  `json:"created_at"`
+	SuspendedUntil  *time.Time `json:"suspended_until"`
+	WorkspaceID     *uuid.UUID `json:"workspace_id"`
+	PlanID          string     `json:"plan_id"`
+	BalanceMC       int64      `json:"balance_mc"`
+	DeviceID        *uuid.UUID `json:"device_id"` // primary device (devices.id)
+	Devices         int        `json:"devices"`
+	ActiveDevices   int        `json:"active_devices"`
+	PrimaryPlatform string     `json:"primary_platform"`
 }
 
 const userSelect = `SELECT u.id, u.display_name, COALESCE(u.email::text,'') AS email, COALESCE(u.phone_e164,'') AS phone, u.status, u.risk_tier,
 	u.created_at, u.suspended_until, w.id AS workspace_id,
 	COALESCE((SELECT plan_id FROM app.subscriptions x WHERE x.workspace_id = w.id AND x.status IN ('active','past_due') LIMIT 1), 'bronze') AS plan_id,
-	COALESCE(cw.balance_mc, 0) AS balance_mc
+	COALESCE(cw.balance_mc, 0) AS balance_mc, u.device_id,
+	(SELECT count(*) FROM app.devices d WHERE d.user_id = u.id) AS devices,
+	(SELECT count(*) FROM app.devices d WHERE d.user_id = u.id AND d.is_active) AS active_devices,
+	COALESCE((SELECT platform FROM app.devices d WHERE d.id = u.device_id), '') AS primary_platform
 	FROM app.users u LEFT JOIN app.workspaces w ON w.owner_id = u.id AND w.kind = 'personal'
 	LEFT JOIN app.credit_wallets cw ON cw.workspace_id = w.id`
 
@@ -198,58 +204,59 @@ func maskUsers(rows []userRow) {
 	}
 }
 
-func page[T any](c *gin.Context, rows []T, lim int, key func(T) (time.Time, string)) string {
-	if len(rows) < lim || lim == 0 {
-		return ""
+// userSearch is the users table's global search: exact match only on id, workspace id, email or
+// phone (no fuzzy PII search, admin SPEC §6).
+func userSearch(q string) (string, []any) {
+	if id, err := uuid.Parse(q); err == nil {
+		return `t.id = ? OR t.workspace_id = ?`, []any{id, id}
 	}
-	t, id := key(rows[len(rows)-1])
-	return encCursor(t, id)
+	if strings.Contains(q, "@") {
+		return `t.email = ?`, []any{strings.ToLower(q)}
+	}
+	p := strings.NewReplacer(" ", "", "-", "").Replace(q)
+	if strings.HasPrefix(p, "01") {
+		p = "+88" + p
+	} else if strings.HasPrefix(p, "880") {
+		p = "+" + p
+	}
+	return `t.phone = ?`, []any{p}
 }
 
-// users: exact lookup by id, email or phone (no fuzzy PII search, SPEC §6), else recent signups.
+// users: server-side table. Contact details are masked and never sortable or filterable; deleted
+// users show only under an explicit status filter.
 func (s *Service) users(c *gin.Context, _ *Actor) (any, error) {
-	ctx := c.Request.Context()
-	q := strings.TrimSpace(c.Query("q"))
-	var rows []userRow
-	var err error
-	var next string
-	switch {
-	case q == "":
-		sql := userSelect + ` WHERE true`
-		var args []any
-		if st := c.Query("status"); st != "" {
-			sql += ` AND u.status = ?`
-			args = append(args, st)
-		}
-		if t, id, ok := decCursor(c.Query("cursor")); ok {
-			sql += ` AND (u.created_at, u.id) < (?, ?)`
-			args = append(args, t, id)
-		}
-		lim := limitOf(c)
-		sql += ` ORDER BY u.created_at DESC, u.id DESC LIMIT ?`
-		args = append(args, lim)
-		rows, err = list[userRow](ctx, s.db, sql, args...)
-		next = page(c, rows, lim, func(r userRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })
-	default:
-		if id, perr := uuid.Parse(q); perr == nil {
-			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.id = ? OR w.id = ?`, id, id)
-		} else if strings.Contains(q, "@") {
-			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.email = ?`, strings.ToLower(q))
-		} else {
-			p := strings.NewReplacer(" ", "", "-", "").Replace(q)
-			if strings.HasPrefix(p, "01") {
-				p = "+88" + p
-			} else if strings.HasPrefix(p, "880") {
-				p = "+" + p
-			}
-			rows, err = list[userRow](ctx, s.db, userSelect+` WHERE u.phone_e164 = ?`, p)
-		}
-	}
+	out, err := runList[userRow](c, s.db, listing{from: userSelect, sort: "created_at", search: userSearch,
+		unless: map[string]string{"status": `t.status <> 'deleted'`},
+		cols: []col{
+			txt("id").noSort(), txt("display_name").noFilter(), txt("status"), txt("risk_tier"), txt("plan_id"),
+			num("balance_mc"), num("devices"), num("active_devices"), txt("primary_platform"),
+			tim("created_at"), tim("suspended_until").nullable(),
+		}})
+	maskUsers(out.Items)
+	return out, err
+}
+
+// userSessions: a user's sign-in sessions as a server-side table.
+func (s *Service) userSessions(c *gin.Context, _ *Actor) (any, error) {
+	id, err := pathUUID(c, "id")
 	if err != nil {
 		return nil, err
 	}
-	maskUsers(rows)
-	return gin.H{"items": rows, "next_cursor": next}, nil
+	type sess struct {
+		ID        uuid.UUID  `json:"id"`
+		UserAgent string     `json:"user_agent"`
+		IP        string     `json:"ip"`
+		State     string     `json:"state"`
+		CreatedAt time.Time  `json:"created_at"`
+		ExpiresAt time.Time  `json:"expires_at"`
+		RevokedAt *time.Time `json:"revoked_at"`
+	}
+	return runList[sess](c, s.db, listing{from: `SELECT id, user_agent, COALESCE(host(ip),'') AS ip,
+		CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at < now() THEN 'expired' ELSE 'active' END AS state,
+		created_at, expires_at, revoked_at FROM app.sessions WHERE user_id = ? AND replaced_by IS NULL`,
+		args: []any{id}, sort: "created_at", cols: []col{
+			txt("user_agent").searchable(), txt("ip").searchable(), txt("state"), tim("created_at"), tim("expires_at"), tim("revoked_at").nullable(),
+		}})
 }
 
 func (s *Service) userDetail(c *gin.Context, _ *Actor) (any, error) {
@@ -359,22 +366,13 @@ func (s *Service) ledger(c *gin.Context, _ *Actor) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := `SELECT l.id, l.kind, l.amount_mc, l.balance_after_mc, l.label, l.ref_type, au.email::text AS actor_email, l.created_at
+	return runList[ledgerRow](c, s.db, listing{from: `SELECT l.id, l.kind, l.amount_mc, l.balance_after_mc, l.label, l.ref_type,
+		au.email::text AS actor_email, l.created_at
 		FROM app.credit_ledger l JOIN app.credit_wallets w ON w.id = l.wallet_id LEFT JOIN app.admin_users au ON au.id = l.actor_id
-		WHERE w.workspace_id = ?`
-	args := []any{ws}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (l.created_at, l.id) < (?, ?)`
-		args = append(args, t, id)
-	}
-	lim := limitOf(c)
-	q += ` ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[ledgerRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r ledgerRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+		WHERE w.workspace_id = ?`, args: []any{ws}, sort: "created_at", cols: []col{
+		txt("kind"), num("amount_mc"), num("balance_after_mc"), txt("label").searchable(), txt("ref_type"),
+		txt("actor_email").nullable().searchable(), tim("created_at"),
+	}})
 }
 
 func (s *Service) grants(c *gin.Context, _ *Actor) (any, error) {
@@ -391,10 +389,11 @@ func (s *Service) grants(c *gin.Context, _ *Actor) (any, error) {
 		RefID       string    `json:"ref_id"`
 		CreatedAt   time.Time `json:"created_at"`
 	}
-	rows, err := list[g](c.Request.Context(), s.db, `SELECT g.id, g.source, g.amount_mc, g.remaining_mc, g.expires_at, g.ref_id, g.created_at
-		FROM app.credit_grants g JOIN app.credit_wallets w ON w.id = g.wallet_id WHERE w.workspace_id = ?
-		ORDER BY (g.remaining_mc > 0 AND g.expires_at > now()) DESC, g.created_at DESC LIMIT 100`, ws)
-	return gin.H{"items": rows}, err
+	return runList[g](c, s.db, listing{from: `SELECT g.id, g.source, g.amount_mc, g.remaining_mc, g.expires_at, g.ref_id, g.created_at
+		FROM app.credit_grants g JOIN app.credit_wallets w ON w.id = g.wallet_id WHERE w.workspace_id = ?`,
+		args: []any{ws}, sort: "created_at", cols: []col{
+			txt("source"), num("amount_mc"), num("remaining_mc"), tim("expires_at"), txt("ref_id").searchable(), tim("created_at"),
+		}})
 }
 
 // ── Payments & subscriptions ──
@@ -424,27 +423,22 @@ const intentSelect = `SELECT p.id, p.user_id, COALESCE(u.email::text, u.phone_e1
 func (s *Service) payments(c *gin.Context, _ *Actor) (any, error) {
 	q := intentSelect + ` WHERE true`
 	var args []any
-	for _, f := range []struct{ q, col string }{{"status", "p.status"}, {"purpose", "p.purpose"}, {"user_id", "p.user_id::text"}, {"workspace_id", "p.workspace_id::text"}} {
+	for _, f := range []struct{ q, col string }{{"user_id", "p.user_id::text"}, {"workspace_id", "p.workspace_id::text"}} {
 		if v := c.Query(f.q); v != "" {
 			q += ` AND ` + f.col + ` = ?`
 			args = append(args, v)
 		}
 	}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (p.created_at, p.id) < (?, ?)`
-		args = append(args, t, id)
+	// user_contact is masked: not searchable, sortable or filterable.
+	out, err := runList[intentRow](c, s.db, listing{from: q, args: args, sort: "created_at", cols: []col{
+		txt("id").searchable().noSort(), txt("user_id"), txt("purpose"), txt("ref_id").searchable(), num("amount_poisha"),
+		num("refunded_poisha"), num("credits_mc"), txt("gateway"), txt("gateway_ref").nullable().searchable(),
+		num("gateway_fee_poisha"), txt("status"), tim("created_at"), tim("updated_at"),
+	}})
+	for i := range out.Items {
+		out.Items[i].UserContact = maskContact(out.Items[i].UserContact)
 	}
-	lim := limitOf(c)
-	q += ` ORDER BY p.created_at DESC, p.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[intentRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		rows[i].UserContact = maskContact(rows[i].UserContact)
-	}
-	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r intentRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+	return out, err
 }
 
 func (s *Service) paymentDetail(c *gin.Context, _ *Actor) (any, error) {
@@ -488,31 +482,18 @@ type subListRow struct {
 }
 
 func (s *Service) subscriptions(c *gin.Context, _ *Actor) (any, error) {
-	q := `SELECT x.id, x.workspace_id, w.owner_id AS user_id, COALESCE(u.email::text, u.phone_e164, '') AS user_contact, x.plan_id, x.status,
+	out, err := runList[subListRow](c, s.db, listing{from: `SELECT x.id, x.workspace_id, w.owner_id AS user_id,
+		COALESCE(u.email::text, u.phone_e164, '') AS user_contact, x.plan_id, x.status,
 		x.current_period_start, x.current_period_end, x.cancel_at_period_end, x.gateway, x.created_at
-		FROM app.subscriptions x JOIN app.workspaces w ON w.id = x.workspace_id JOIN app.users u ON u.id = w.owner_id WHERE true`
-	var args []any
-	for _, f := range []struct{ q, col string }{{"status", "x.status"}, {"plan_id", "x.plan_id"}} {
-		if v := c.Query(f.q); v != "" {
-			q += ` AND ` + f.col + ` = ?`
-			args = append(args, v)
-		}
+		FROM app.subscriptions x JOIN app.workspaces w ON w.id = x.workspace_id JOIN app.users u ON u.id = w.owner_id`,
+		sort: "created_at", cols: []col{
+			txt("id").searchable().noSort(), txt("user_id"), txt("workspace_id"), txt("plan_id"), txt("status"),
+			tim("current_period_start"), tim("current_period_end"), boo("cancel_at_period_end"), txt("gateway"), tim("created_at"),
+		}})
+	for i := range out.Items {
+		out.Items[i].UserContact = maskContact(out.Items[i].UserContact)
 	}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (x.created_at, x.id) < (?, ?)`
-		args = append(args, t, id)
-	}
-	lim := limitOf(c)
-	q += ` ORDER BY x.created_at DESC, x.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[subListRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		rows[i].UserContact = maskContact(rows[i].UserContact)
-	}
-	return gin.H{"items": rows, "next_cursor": page(c, rows, lim, func(r subListRow) (time.Time, string) { return r.CreatedAt, r.ID.String() })}, nil
+	return out, err
 }
 
 // ── Catalog ──
@@ -548,15 +529,20 @@ type modelRow struct {
 }
 
 func (s *Service) models(c *gin.Context, _ *Actor) (any, error) {
-	rows, err := list[modelRow](c.Request.Context(), s.db, `SELECT m.id, m.provider_id, pr.status AS provider_status, m.provider_model_id, m.display_name,
+	return runList[modelRow](c, s.db, listing{from: `SELECT m.id, m.provider_id, pr.status AS provider_status, m.provider_model_id, m.display_name,
 		m.description, m.tier, m.context_window, m.max_output, m.status, m.sort, to_jsonb(m.fallback_model_ids) AS fallback_model_ids,
 		to_jsonb(m.modes) AS modes, m.cost_type, m.temperature, m.top_p, m.top_k, m.reasoning_effort, m.base_url, m.empty_retries, m.timeout_s,
 		p.id AS price_id, p.in_mc_per_1k, p.out_mc_per_1k, p.image_mc, p.effective_from AS price_from,
-		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'pricing.publish' AND a.payload->>'model_id' = m.id) AS pending_price
+		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'pricing.publish' AND a.payload->>'model_id' = m.id) AS pending_price,
+		array_to_string(m.modes, ',') AS modes_text
 		FROM app.models m JOIN app.providers pr ON pr.id = m.provider_id
-		LEFT JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now() ORDER BY effective_from DESC LIMIT 1) p ON true
-		ORDER BY m.sort, m.id`)
-	return gin.H{"items": rows}, err
+		LEFT JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now() ORDER BY effective_from DESC LIMIT 1) p ON true`,
+		idText: true, sort: "sort", asc: true, cols: []col{
+			txt("id").searchable(), txt("display_name").searchable(), txt("provider_id"), txt("provider_model_id").searchable(),
+			txt("provider_status"), txt("tier"), txt("cost_type"), txt("status"), num("sort"), num("context_window"), num("max_output"),
+			txt("modes").as("modes_text").noSort(), num("in_mc_per_1k").nullable(), num("out_mc_per_1k").nullable(),
+			num("image_mc").nullable(), tim("price_effective_from").as("price_from").nullable(), boo("pending_price"),
+		}})
 }
 
 func (s *Service) prices(c *gin.Context, _ *Actor) (any, error) {
@@ -583,13 +569,15 @@ func (s *Service) providers(c *gin.Context, _ *Actor) (any, error) {
 		APIKeyEnv string `json:"api_key_env"`
 		KeySet    bool   `json:"key_set"` // whether the named env var is set on this server (the value is never shown)
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.status, p.base_url, p.api_key_env,
+	out, err := runList[row](c, s.db, listing{from: `SELECT p.id, p.name, p.status, p.base_url, p.api_key_env,
 		(SELECT count(*) FROM app.models m WHERE m.provider_id = p.id) AS models
-		FROM app.providers p ORDER BY p.id`)
-	for i := range rows {
-		rows[i].KeySet = rows[i].APIKeyEnv != "" && os.Getenv(rows[i].APIKeyEnv) != ""
+		FROM app.providers p`, idText: true, sort: "id", asc: true, cols: []col{
+		txt("id").searchable(), txt("name").searchable(), txt("status"), num("models"), txt("base_url").searchable(), txt("api_key_env").searchable(),
+	}})
+	for i := range out.Items {
+		out.Items[i].KeySet = out.Items[i].APIKeyEnv != "" && os.Getenv(out.Items[i].APIKeyEnv) != ""
 	}
-	return gin.H{"items": rows}, err
+	return out, err
 }
 
 func (s *Service) plans(c *gin.Context, _ *Actor) (any, error) {
@@ -606,11 +594,13 @@ func (s *Service) plans(c *gin.Context, _ *Actor) (any, error) {
 		Subscribers      int64           `json:"subscribers"`
 		PendingEdit      bool            `json:"pending_edit"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.rank, p.price_poisha, p.period, p.monthly_credits_mc, p.entitlements, p.active, p.version,
+	return runList[row](c, s.db, listing{from: `SELECT p.id, p.name, p.rank, p.price_poisha, p.period, p.monthly_credits_mc, p.entitlements, p.active, p.version,
 		(SELECT count(*) FROM app.subscriptions x WHERE x.plan_id = p.id AND x.status IN ('active','past_due')) AS subscribers,
 		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'plans.update' AND a.payload->>'plan_id' = p.id) AS pending_edit
-		FROM app.plans p ORDER BY p.rank`)
-	return gin.H{"items": rows}, err
+		FROM app.plans p`, idText: true, sort: "rank", asc: true, cols: []col{
+		txt("id").searchable(), txt("name").searchable(), num("rank"), num("price_poisha"), txt("period"), num("monthly_credits_mc"),
+		boo("active"), num("version"), num("subscribers"), boo("pending_edit"),
+	}})
 }
 
 func (s *Service) products(c *gin.Context, _ *Actor) (any, error) {
@@ -624,11 +614,13 @@ func (s *Service) products(c *gin.Context, _ *Actor) (any, error) {
 		Sold30d      int64  `json:"sold_30d"`
 		PendingEdit  bool   `json:"pending_edit"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.kind, p.price_poisha, p.credits_mc, p.validity_days, p.active,
+	return runList[row](c, s.db, listing{from: `SELECT p.id, p.kind, p.price_poisha, p.credits_mc, p.validity_days, p.active,
 		(SELECT count(*) FROM app.payment_intents i WHERE i.purpose = 'topup' AND i.ref_id = p.id AND i.status = 'succeeded' AND i.updated_at > now() - interval '30 days') AS sold30d,
-		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action = 'products.upsert' AND a.payload->>'product_id' = p.id) AS pending_edit
-		FROM app.products p ORDER BY p.price_poisha`)
-	return gin.H{"items": rows}, err
+		EXISTS (SELECT 1 FROM app.admin_approvals a WHERE a.status = 'pending' AND a.action IN ('products.upsert','products.delete') AND a.payload->>'product_id' = p.id) AS pending_edit
+		FROM app.products p`, idText: true, sort: "price_poisha", asc: true, cols: []col{
+		txt("id").searchable(), txt("kind"), num("price_poisha"), num("credits_mc"), num("validity_days"), boo("active"),
+		num("sold_30d").as("sold30d"), boo("pending_edit"),
+	}})
 }
 
 // ── Finance ──
@@ -640,10 +632,11 @@ func (s *Service) fx(c *gin.Context, _ *Actor) (any, error) {
 		EffectiveUsdBdt  float64 `json:"effective_usd_bdt"`
 		OpenrouterFeePct float64 `json:"openrouter_fee_pct"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT to_char(day, 'YYYY-MM-DD') AS day, usd_bdt::float8 AS usd_bdt,
+	return runList[row](c, s.db, listing{from: `SELECT to_char(day, 'YYYY-MM-DD') AS day, usd_bdt::float8 AS usd_bdt,
 		effective_usd_bdt::float8 AS effective_usd_bdt, openrouter_fee_pct::float8 AS openrouter_fee_pct
-		FROM app.fx_rates ORDER BY day DESC LIMIT 90`)
-	return gin.H{"items": rows}, err
+		FROM app.fx_rates`, id: "day", idText: true, sort: "day", cols: []col{
+		txt("day").searchable(), num("usd_bdt"), num("effective_usd_bdt"), num("openrouter_fee_pct"),
+	}})
 }
 
 func (s *Service) infra(c *gin.Context, _ *Actor) (any, error) {
@@ -651,8 +644,8 @@ func (s *Service) infra(c *gin.Context, _ *Actor) (any, error) {
 		Month              string `json:"month"`
 		StorageVMBdtPoisha int64  `json:"storage_vm_bdt_poisha"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT to_char(month, 'YYYY-MM') AS month, storage_vm_bdt_poisha FROM app.infra_costs ORDER BY month DESC LIMIT 24`)
-	return gin.H{"items": rows}, err
+	return runList[row](c, s.db, listing{from: `SELECT to_char(month, 'YYYY-MM') AS month, storage_vm_bdt_poisha FROM app.infra_costs`,
+		id: "month", idText: true, sort: "month", cols: []col{txt("month").searchable(), num("storage_vm_bdt_poisha")}})
 }
 
 type marginIn struct {
@@ -665,7 +658,7 @@ type marginIn struct {
 
 type marginOut struct {
 	marginIn
-	RevenuePoisha int64   `json:"credit_value_poisha"`
+	RevenuePoisha int64   `json:"credit_value_poisha" gorm:"column:credit_value_poisha"`
 	CostPoisha    int64   `json:"provider_cost_poisha"`
 	MarginPoisha  int64   `json:"margin_poisha"`
 	MarginPct     float64 `json:"margin_pct"`
@@ -730,16 +723,41 @@ func (s *Service) margin(c *gin.Context, _ *Actor) (any, error) {
 			"net_poisha": pay.Gross - pay.Fees - totCost - infra}}, nil
 }
 
+// marginModels: the margin report's per-model rows as a server-side table, priced with the latest FX rate.
+func (s *Service) marginModels(c *gin.Context, _ *Actor) (any, error) {
+	var fx struct{ Rate, Fee float64 }
+	if err := s.db.Conn(c.Request.Context()).Raw(`SELECT effective_usd_bdt::float8 AS rate, openrouter_fee_pct::float8 AS fee
+		FROM app.fx_rates ORDER BY day DESC LIMIT 1`).Scan(&fx).Error; err != nil {
+		return nil, err
+	}
+	// Same arithmetic as margin(): 1 mc = 0.01 poisha; cost = USD × effective rate × (1 + OpenRouter fee) in poisha.
+	return runList[marginOut](c, s.db, listing{from: `SELECT x.*, x.credits_mc / 100 AS credit_value_poisha,
+		x.cost_poisha, x.credits_mc / 100 - x.cost_poisha AS margin_poisha,
+		CASE WHEN x.credits_mc / 100 > 0 THEN (x.credits_mc / 100 - x.cost_poisha)::float8 / (x.credits_mc / 100) * 100 ELSE 0 END AS margin_pct
+		FROM (SELECT y.*, trunc(y.cost_usdu::float8 / 1e6 * ? * (1 + CASE WHEN y.provider = 'openrouter' THEN ? / 100 ELSE 0 END) * 100)::bigint AS cost_poisha
+			FROM (SELECT model_id, max(provider) AS provider, count(*) AS generations, SUM(credits_mc)::bigint AS credits_mc,
+				SUM(provider_cost_usd_micros)::bigint AS cost_usdu FROM app.usage_events
+				WHERE occurred_at > now() - make_interval(days => ?) GROUP BY model_id) y) x`,
+		args: []any{fx.Rate, fx.Fee, rangeDays(c)}, id: "model_id", idText: true, sort: "credits_mc", cols: []col{
+			txt("model_id").searchable(), txt("provider"), num("generations"), num("credits_mc"),
+			num("provider_cost_usd_micros").as("cost_usdu"), num("credit_value_poisha"), num("provider_cost_poisha").as("cost_poisha"),
+			num("margin_poisha"), num("margin_pct"),
+		}})
+}
+
 // ── Flags, settings, admins ──
 
 func (s *Service) flags(c *gin.Context, _ *Actor) (any, error) {
 	type row struct {
 		Key       string          `json:"key"`
 		Rules     json.RawMessage `json:"rules"`
+		Enabled   bool            `json:"enabled"`
 		UpdatedAt time.Time       `json:"updated_at"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT key, rules, updated_at FROM app.feature_flags ORDER BY key`)
-	return gin.H{"items": rows}, err
+	return runList[row](c, s.db, listing{from: `SELECT key, rules, COALESCE((rules->>'enabled')::boolean, false) AS enabled, updated_at
+		FROM app.feature_flags`, id: "key", idText: true, sort: "key", asc: true, cols: []col{
+		txt("key").searchable(), boo("enabled"), tim("updated_at"),
+	}})
 }
 
 func (s *Service) settings(c *gin.Context, _ *Actor) (any, error) {
@@ -766,12 +784,14 @@ func (s *Service) admins(c *gin.Context, _ *Actor) (any, error) {
 		CreatedAt    time.Time       `json:"created_at"`
 		Sessions     int64           `json:"active_sessions"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT a.id, a.email::text AS email, a.display_name, to_jsonb(a.roles) AS roles, a.status,
-		a.totp_enc IS NOT NULL AS totp_enrolled, a.last_login_at, a.created_at,
+	return runList[row](c, s.db, listing{from: `SELECT a.id, a.email::text AS email, a.display_name, to_jsonb(a.roles) AS roles,
+		array_to_string(a.roles, ',') AS roles_text, a.status, a.totp_enc IS NOT NULL AS totp_enrolled, a.last_login_at, a.created_at,
 		(SELECT count(*) FROM app.admin_sessions x WHERE x.admin_user_id = a.id AND x.revoked_at IS NULL AND x.expires_at > now()
 			AND x.last_seen_at > now() - interval '30 minutes') AS sessions
-		FROM app.admin_users a ORDER BY a.created_at`)
-	return gin.H{"items": rows, "roles": Roles}, err
+		FROM app.admin_users a`, sort: "created_at", asc: true, cols: []col{
+		txt("email").searchable(), txt("display_name").searchable(), txt("roles").as("roles_text").noSort(), txt("status"),
+		boo("totp_enrolled"), tim("last_login_at").nullable(), tim("created_at"), num("active_sessions").as("sessions"),
+	}})
 }
 
 // PublicConfig serves /v1/config from app_settings and feature_flags (remote config for clients).

@@ -42,7 +42,7 @@ ai.tthoron.core.ui/
 ## 3. Public API
 
 ```kotlin
-// MVI (canonical, android/README §5)
+// MVI (canonical, android/SPEC §5)
 abstract class MviViewModel<S : Any, I : Any, E : Any>(initial: S) : ViewModel() {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<S> = _state.asStateFlow()

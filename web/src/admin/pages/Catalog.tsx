@@ -1,7 +1,13 @@
 import { useState } from 'react'
+import { Alert, Button, Card, Checkbox, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
+import {
+  CheckCircleOutlined, DeleteOutlined, DollarOutlined, EditOutlined, EyeOutlined, PlusOutlined, StopOutlined, WarningOutlined,
+} from '@ant-design/icons'
 import { credits, taka } from '../../api'
-import { apatch, apost, aput, when, type Mutation } from '../api'
-import { ActionDialog, Status, Table, Tabs, useAdmin, useLoad, useReport } from '../ui'
+import { adelete, apatch, apost, aput, when, type Mutation } from '../api'
+import { DataTable, type DCol } from '../DataTable'
+import { FormModal, FormSection, Mono, PageHead, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
+import { opts } from './Users'
 
 type Model = {
   id: string; provider_id: string; provider_status: string; provider_model_id: string; display_name: string; description: string
@@ -22,281 +28,329 @@ type Plan = {
 }
 type Product = { id: string; kind: string; price_poisha: number; credits_mc: number; validity_days: number; active: boolean; sold_30d: number; pending_edit: boolean }
 type Provider = { id: string; name: string; status: string; models: number; base_url: string; api_key_env: string; key_set: boolean }
-
-type T = 'models' | 'prompts' | 'plans' | 'products' | 'providers'
+type Items<T> = { items: T[] }
 
 export default function Catalog() {
-  const [tab, setTab] = useState<T>('models')
   return (
-    <div className="page wide">
-      <header>
-        <h1>Catalog</h1>
-        <p className="muted small">Models, system prompts, prices, plans and top-up packs. Price, plan and pack changes need a second admin; everything else applies at once.</p>
-      </header>
-      <Tabs value={tab} onChange={setTab} tabs={[['models', 'Models & prices'], ['prompts', 'System prompts'], ['plans', 'Plans'], ['products', 'Top-up packs'], ['providers', 'Providers']]} />
-      {tab === 'models' && <Models />}
-      {tab === 'prompts' && <Prompts />}
-      {tab === 'plans' && <Plans />}
-      {tab === 'products' && <Products />}
-      {tab === 'providers' && <Providers />}
-    </div>
+    <>
+      <PageHead title="Catalog" sub="Models, system prompts, prices, plans and top-up packs. Price, plan and pack changes need a second admin; everything else applies at once." />
+      <Tabs destroyOnHidden items={[
+        { key: 'models', label: 'Models & prices', children: <Models /> },
+        { key: 'prompts', label: 'System prompts', children: <Prompts /> },
+        { key: 'plans', label: 'Plans', children: <Plans /> },
+        { key: 'products', label: 'Top-up packs', children: <Products /> },
+        { key: 'providers', label: 'Providers', children: <Providers /> },
+      ]} />
+    </>
   )
 }
 
 const perK = (mc: number | null) => (mc == null ? '—' : credits(mc))
+const ACTIVE_OPTS = opts(['active', 'degraded', 'disabled'])
 
+// ── Models ──
 function Models() {
   const { can } = useAdmin()
-  const { data, error, reload } = useLoad<{ items: Model[] }>('/catalog/models')
-  const providers = useLoad<{ items: Provider[] }>('/catalog/providers')
-  const [edit, setEdit] = useState<Model | 'new' | null>(null)
-  const [price, setPrice] = useState<Model | null>(null)
-  const [kill, setKill] = useState<{ m: Model; to: string } | null>(null)
+  const [reload, bump] = useReload()
+  const all = useLoad<Items<Model>>(`/catalog/models?limit=200&r=${reload}`)
+  const providers = useLoad<Items<Provider>>('/catalog/providers?limit=200')
+  const [dlg, setDlg] = useState<null | { k: 'new' } | { k: 'view' | 'edit' | 'price'; m: Model } | { k: 'status'; m: Model; to: string }>(null)
   const report = useReport()
-  const models = data?.items ?? []
+  const close = () => setDlg(null)
+  const cols: DCol<Model>[] = [
+    { key: 'display_name', title: 'Model', kind: 'text', render: (m) => <div><b>{m.display_name}</b><div><Mono muted>{m.id} → {m.provider_model_id}</Mono></div></div> },
+    { key: 'modes', title: 'Serves', kind: 'text', sort: false, render: (m) => <Space size={4}>{m.modes.map((x) => <Tag key={x}>{x}</Tag>)}</Space> },
+    { key: 'tier', title: 'Tier', kind: 'enum', options: opts(['lite', 'standard', 'frontier']), render: (m) => <Tag color={m.tier === 'frontier' ? 'gold' : undefined}>{m.tier}</Tag> },
+    { key: 'cost_type', title: 'Cost', kind: 'enum', options: opts(['low', 'medium', 'high']) },
+    { key: 'provider_id', title: 'Provider', kind: 'text', render: (m) => <span>{m.provider_id}{m.provider_status === 'disabled' && <> · <Status s="disabled" /></>}</span> },
+    { key: 'in_mc_per_1k', title: 'In / 1k tok', kind: 'num', nullable: true, align: 'right', render: (m) => perK(m.in_mc_per_1k) },
+    { key: 'out_mc_per_1k', title: 'Out / 1k tok', kind: 'num', nullable: true, align: 'right',
+      render: (m) => <>{perK(m.out_mc_per_1k)}{m.pending_price && <Tag color="orange" style={{ marginInlineStart: 6 }}>pending</Tag>}</> },
+    { key: 'status', title: 'Status', kind: 'enum', options: ACTIVE_OPTS, render: (m) => <Status s={m.status} /> },
+    { key: 'sort', title: 'Sort', kind: 'num', align: 'right' },
+  ]
   return (
-    <>
-      {error && <div className="banner err">{error}</div>}
-      <Defaults models={models} />
-      {can('catalog:write') && <div className="row"><span className="spacer" /><button className="btn brand" onClick={() => setEdit('new')}>Add model</button></div>}
-      <Table rows={models} rowKey={(m) => m.id} cols={[
-        { label: 'Model', cell: (m) => <div><b>{m.display_name}</b><div className="caption mono">{m.id} → {m.provider_model_id}</div></div> },
-        { label: 'Serves', cell: (m) => <span className="row" style={{ gap: 4 }}>{m.modes.map((x) => <span key={x} className="chip">{x}</span>)}</span> },
-        { label: 'Tier · cost', cell: (m) => <span className="small nowrap"><span className={'chip' + (m.tier === 'frontier' ? ' accent' : '')}>{m.tier}</span> {m.cost_type}</span> },
-        { label: 'Provider', cell: (m) => <span className="small">{m.provider_id}{m.provider_status === 'disabled' && <> · <Status s="disabled" /></>}</span> },
-        { label: 'In / out per 1k tok', align: 'right', cell: (m) => <span className="small nowrap">{perK(m.in_mc_per_1k)} / {perK(m.out_mc_per_1k)}{m.pending_price && <span className="pill warn" style={{ marginLeft: 6 }}>pending</span>}</span> },
-        { label: 'Status', cell: (m) => can('killswitch:write') ? (
-          <select className="input auto slim" value={m.status} aria-label={'Status of ' + m.display_name}
-            onChange={(e) => setKill({ m, to: e.target.value })}>
-            <option value="active">enabled</option><option value="degraded">degraded</option><option value="disabled">disabled</option>
-          </select>
-        ) : <Status s={m.status} /> },
-        { label: '', align: 'right', cell: (m) => (
-          <span className="row" style={{ justifyContent: 'flex-end' }}>
-            {can('catalog:write') && <button className="btn ghost small" onClick={() => setEdit(m)}>Edit</button>}
-            {can('pricing:write') && <button className="btn ghost small" onClick={() => setPrice(m)}>Price</button>}
-          </span>
-        ) },
-      ]} />
-      <p className="caption">Credits per 1,000 tokens. 1 credit = 1,000 mc. Disabled models and models of disabled providers disappear from the apps within 30 seconds. A new model starts disabled: publish its price, then enable it.</p>
-      {kill && (
-        <ActionDialog title={`Set ${kill.m.display_name} to ${kill.to}`} danger={kill.to === 'disabled'} confirm="Apply now"
-          note={kill.to === 'disabled' ? 'Kill switch: the model is hidden and new requests are refused immediately.' : undefined}
-          onClose={() => setKill(null)}
-          onSubmit={async (reason) => { report(await apost<Mutation>(`/catalog/models/${kill.m.id}/status`, { reason, data: { status: kill.to } }), 'Status changed'); reload() }} />
+    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      <Defaults models={all.data?.items ?? []} />
+      <DataTable<Model> path="/catalog/models" columns={cols} reload={reload} searchPlaceholder="Model ID, name or provider model"
+        onRow={(m) => setDlg({ k: 'view', m })}
+        toolbar={can('catalog:write') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>Add model</Button>}
+        actions={(m) => [
+          { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', m }) },
+          { key: 'edit', label: 'Edit', icon: <EditOutlined />, hidden: !can('catalog:write'), onClick: () => setDlg({ k: 'edit', m }) },
+          { key: 'price', label: 'Publish price…', icon: <DollarOutlined />, hidden: !can('pricing:write'), onClick: () => setDlg({ k: 'price', m }) },
+          ...(['active', 'degraded', 'disabled'] as const).filter((s) => s !== m.status).map((s) => ({
+            key: s, label: s === 'active' ? 'Enable' : s === 'degraded' ? 'Mark degraded' : 'Disable (kill switch)',
+            icon: s === 'active' ? <CheckCircleOutlined /> : s === 'degraded' ? <WarningOutlined /> : <StopOutlined />,
+            danger: s === 'disabled', hidden: !can('killswitch:write'), onClick: () => setDlg({ k: 'status', m, to: s }),
+          })),
+        ]} />
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        Credits per 1,000 tokens. 1 credit = 1,000 mc. Disabled models and models of disabled providers disappear from the apps within 30 seconds.
+        A new model starts disabled: publish its price, then enable it. Models can't be deleted (usage and prices reference them): disable them instead.
+      </Typography.Text>
+      {dlg?.k === 'view' && (
+        <ViewModal title={dlg.m.display_name} onClose={close} width={720}
+          footer={can('catalog:write') && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', m: dlg.m })}>Edit</Button>}
+          items={[
+            { label: 'Model ID', value: <Mono>{dlg.m.id}</Mono> },
+            { label: 'Provider', value: <>{dlg.m.provider_id} · <Mono>{dlg.m.provider_model_id}</Mono></> },
+            { label: 'Description', value: dlg.m.description || '—' },
+            { label: 'Status', value: <Status s={dlg.m.status} /> },
+            { label: 'Serves', value: dlg.m.modes.join(', ') },
+            { label: 'Tier · cost', value: `${dlg.m.tier} · ${dlg.m.cost_type}` },
+            { label: 'Limits', value: `${dlg.m.context_window.toLocaleString()} context · ${dlg.m.max_output.toLocaleString()} max output` },
+            { label: 'Price', value: <>in {perK(dlg.m.in_mc_per_1k)} / out {perK(dlg.m.out_mc_per_1k)} per 1k · image {perK(dlg.m.image_mc)}{dlg.m.price_effective_from && <Typography.Text type="secondary"> · since {when(dlg.m.price_effective_from)}</Typography.Text>}</> },
+            { label: 'Sampling', value: `temperature ${dlg.m.temperature ?? 'default'} · top p ${dlg.m.top_p ?? 'default'} · top k ${dlg.m.top_k ?? 'default'} · reasoning ${dlg.m.reasoning_effort ?? 'default'}` },
+            { label: 'Connection', value: <><Mono>{dlg.m.base_url || "provider's base URL"}</Mono> · timeout {dlg.m.timeout_s}s · {dlg.m.empty_retries} empty-reply retries</> },
+            { label: 'Fallbacks', value: dlg.m.fallback_model_ids.length ? dlg.m.fallback_model_ids.join(', ') : '—' },
+            { label: 'Sort', value: dlg.m.sort },
+          ]} />
       )}
-      {edit && <ModelForm m={edit === 'new' ? null : edit} providers={providers.data?.items ?? []} onClose={() => setEdit(null)} onDone={reload} />}
-      {price && <PriceDialog m={price} onClose={() => setPrice(null)} onDone={reload} />}
-    </>
+      {dlg?.k === 'status' && (
+        <FormModal title={`Set ${dlg.m.display_name} to ${dlg.to}`} danger={dlg.to === 'disabled'} confirm="Apply now" onClose={close}
+          note={dlg.to === 'disabled' ? 'Kill switch: the model is hidden and new requests are refused immediately.' : undefined}
+          onSubmit={async (_, reason) => { report(await apost<Mutation>(`/catalog/models/${dlg.m.id}/status`, { reason, data: { status: dlg.to } }), 'Status changed'); bump() }} />
+      )}
+      {(dlg?.k === 'new' || dlg?.k === 'edit') && (
+        <ModelForm m={dlg.k === 'edit' ? dlg.m : null} providers={providers.data?.items ?? []} models={all.data?.items ?? []} onClose={close} onDone={bump} />
+      )}
+      {dlg?.k === 'price' && <PriceDialog m={dlg.m} onClose={close} onDone={bump} />}
+    </Space>
   )
 }
 
 // Default model per modality: what web and mobile use unless the user picks another.
 function Defaults({ models }: { models: Model[] }) {
   const { can } = useAdmin()
-  const { data, reload } = useLoad<{ items: { modality: Modality; model_id: string }[] }>('/catalog/defaults')
+  const { data, reload } = useLoad<Items<{ modality: Modality; model_id: string }>>('/catalog/defaults')
   const [pick, setPick] = useState<{ modality: Modality; model_id: string } | null>(null)
   const report = useReport()
   const cur = (m: Modality) => data?.items.find((d) => d.modality === m)?.model_id ?? ''
   return (
-    <>
-      <div className="defaults">
-        {MODALITIES.map((mod) => {
-          const opts = models.filter((m) => m.modes.includes(mod))
-          const id = cur(mod)
-          const m = models.find((x) => x.id === id)
-          return (
-            <div key={mod} className="card" style={{ padding: 12 }}>
-              <div className="caption" style={{ textTransform: 'capitalize' }}>Default {mod} model</div>
+    <Row gutter={[12, 12]}>
+      {MODALITIES.map((mod) => {
+        const choices = models.filter((m) => m.modes.includes(mod))
+        const id = cur(mod)
+        const m = models.find((x) => x.id === id)
+        return (
+          <Col key={mod} xs={24} md={8}>
+            <Card size="small" title={<span style={{ textTransform: 'capitalize' }}>Default {mod} model</span>}>
               {can('catalog:write') ? (
-                <select className="input slim" value={id} aria-label={`Default ${mod} model`} onChange={(e) => setPick({ modality: mod, model_id: e.target.value })}>
-                  <option value="">{opts.length ? 'None' : `No model serves ${mod}`}</option>
-                  {opts.map((o) => <option key={o.id} value={o.id}>{o.display_name}{o.status !== 'active' ? ` (${o.status})` : ''}</option>)}
-                </select>
+                <Select style={{ width: '100%' }} value={id} onChange={(v) => setPick({ modality: mod, model_id: v })} aria-label={`Default ${mod} model`}
+                  options={[{ value: '', label: choices.length ? 'None' : `No model serves ${mod}` },
+                    ...choices.map((o) => ({ value: o.id, label: o.display_name + (o.status !== 'active' ? ` (${o.status})` : '') }))]} />
               ) : <b>{m?.display_name ?? 'None'}</b>}
-              {m && m.status === 'disabled' && <div className="caption" style={{ color: 'var(--danger)' }}>Disabled: the apps get no default until it is enabled.</div>}
-            </div>
-          )
-        })}
-      </div>
+              {m && m.status === 'disabled' && <Typography.Text type="danger" style={{ fontSize: 12 }}>Disabled: the apps get no default until it is enabled.</Typography.Text>}
+            </Card>
+          </Col>
+        )
+      })}
       {pick && (
-        <ActionDialog title={`Set the default ${pick.modality} model`} confirm="Apply now" onClose={() => setPick(null)}
+        <FormModal title={`Set the default ${pick.modality} model`} confirm="Apply now" onClose={() => setPick(null)}
           note={pick.model_id ? `New ${pick.modality} chats on web and mobile use ${models.find((m) => m.id === pick.model_id)?.display_name} unless the user picks another model.` : `The apps will have no default ${pick.modality} model.`}
-          onSubmit={async (reason) => { report(await aput<Mutation>(`/catalog/defaults/${pick.modality}`, { reason, data: { model_id: pick.model_id } }), 'Default updated'); reload() }} />
+          onSubmit={async (_, reason) => { report(await aput<Mutation>(`/catalog/defaults/${pick.modality}`, { reason, data: { model_id: pick.model_id } }), 'Default updated'); reload() }} />
       )}
-    </>
+    </Row>
   )
 }
 
-const num = (v: string) => (v.trim() === '' ? null : Number(v))
-const optStr = (v: number | null | undefined) => (v == null ? '' : String(v))
+type ModelV = {
+  model_id: string; provider_id: string; provider_model_id: string; display_name: string; description: string; tier: string; sort: number
+  context_window: number; max_output: number; fallbacks: string[]; cost_type: Cost; modes: Modality[]
+  temperature: number | null; top_p: number | null; top_k: number | null; reasoning_effort: Effort | ''
+  base_url: string; empty_retries: number; timeout_s: number
+}
 
-function ModelForm({ m, providers, onClose, onDone }: { m: Model | null; providers: Provider[]; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({
-    model_id: m?.id ?? '', provider_id: m?.provider_id ?? providers[0]?.id ?? '', provider_model_id: m?.provider_model_id ?? '',
-    display_name: m?.display_name ?? '', description: m?.description ?? '', tier: m?.tier ?? 'lite', sort: String(m?.sort ?? 100),
-    context_window: String(m?.context_window ?? 128000), max_output: String(m?.max_output ?? 4096),
-    fallbacks: m?.fallback_model_ids.join(', ') ?? '', cost_type: m?.cost_type ?? 'medium',
-    temperature: optStr(m?.temperature), top_p: optStr(m?.top_p), top_k: optStr(m?.top_k), reasoning_effort: m?.reasoning_effort ?? '',
-    base_url: m?.base_url ?? '', empty_retries: String(m?.empty_retries ?? 1), timeout_s: String(m?.timeout_s ?? 180),
-  })
-  const [modes, setModes] = useState<Modality[]>(m?.modes ?? ['text'])
+function ModelForm({ m, providers, models, onClose, onDone }: { m: Model | null; providers: Provider[]; models: Model[]; onClose: () => void; onDone: () => void }) {
   const report = useReport()
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
-  const toggle = (x: Modality) => setModes(modes.includes(x) ? modes.filter((y) => y !== x) : [...modes, x])
-  const int = (v: string) => parseInt(v, 10)
+  const half = { xs: 24, sm: 12 }
+  const quarter = { xs: 12, sm: 6 }
   return (
-    <ActionDialog wide title={m ? 'Edit ' + m.display_name : 'Add a model'} confirm={m ? 'Save' : 'Add model'} onClose={onClose}
-      note={m ? 'Applies to new messages within 30 seconds.' : 'The model is added disabled. Publish its price, then enable it from the Status column.'}
-      onSubmit={async (reason) => {
-        if (!modes.length) throw new Error('Pick at least one of text, image or video')
+    <FormModal<ModelV> width={760} title={m ? 'Edit ' + m.display_name : 'Add a model'} confirm={m ? 'Save' : 'Add model'} onClose={onClose}
+      note={m ? 'Applies to new messages within 30 seconds.' : 'The model is added disabled. Publish its price, then enable it.'}
+      initialValues={{
+        model_id: m?.id ?? '', provider_id: m?.provider_id ?? providers[0]?.id, provider_model_id: m?.provider_model_id ?? '',
+        display_name: m?.display_name ?? '', description: m?.description ?? '', tier: m?.tier ?? 'lite', sort: m?.sort ?? 100,
+        context_window: m?.context_window ?? 128000, max_output: m?.max_output ?? 4096, fallbacks: m?.fallback_model_ids ?? [],
+        cost_type: m?.cost_type ?? 'medium', modes: m?.modes ?? ['text'], temperature: m?.temperature ?? null, top_p: m?.top_p ?? null,
+        top_k: m?.top_k ?? null, reasoning_effort: m?.reasoning_effort ?? '', base_url: m?.base_url ?? '', empty_retries: m?.empty_retries ?? 1, timeout_s: m?.timeout_s ?? 180,
+      }}
+      onSubmit={async (v, reason) => {
         const data: Record<string, unknown> = {
-          provider_model_id: f.provider_model_id.trim(), display_name: f.display_name.trim(), description: f.description, tier: f.tier,
-          sort: int(f.sort), context_window: int(f.context_window), max_output: int(f.max_output), modes, cost_type: f.cost_type,
-          temperature: num(f.temperature), top_p: num(f.top_p), top_k: num(f.top_k), reasoning_effort: f.reasoning_effort || null,
-          base_url: f.base_url.trim(), empty_retries: int(f.empty_retries), timeout_s: int(f.timeout_s),
+          provider_model_id: v.provider_model_id.trim(), display_name: v.display_name.trim(), description: v.description ?? '', tier: v.tier,
+          sort: v.sort, context_window: v.context_window, max_output: v.max_output, modes: v.modes, cost_type: v.cost_type,
+          temperature: v.temperature ?? null, top_p: v.top_p ?? null, top_k: v.top_k ?? null, reasoning_effort: v.reasoning_effort || null,
+          base_url: (v.base_url ?? '').trim(), empty_retries: v.empty_retries, timeout_s: v.timeout_s,
         }
         if (m) {
-          data.fallback_model_ids = f.fallbacks.split(',').map((s) => s.trim()).filter(Boolean)
+          data.fallback_model_ids = v.fallbacks ?? []
           report(await apatch<Mutation>(`/catalog/models/${m.id}`, { reason, data }), 'Model saved')
         } else {
-          report(await apost<Mutation>('/catalog/models', { reason, data: { ...data, model_id: f.model_id.trim(), provider_id: f.provider_id } }), 'Model added')
+          report(await apost<Mutation>('/catalog/models', { reason, data: { ...data, model_id: v.model_id.trim(), provider_id: v.provider_id } }), 'Model added')
         }
         onDone()
       }}>
-      <fieldset>
-        <legend>Identity</legend>
-        <div className="form2">
-          <label className="field"><span className="flabel">Model ID (ours)</span><input className="input mono" value={f.model_id} disabled={!!m} placeholder="or-gpt-4.1-mini" onChange={(e) => setF({ ...f, model_id: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, '') })} /></label>
-          <label className="field"><span className="flabel">Model name</span><input className="input" value={f.display_name} onChange={set('display_name')} /></label>
-          <label className="field"><span className="flabel">Provider</span>
-            <select className="input" value={f.provider_id} disabled={!!m} onChange={set('provider_id')}>{providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="field"><span className="flabel">Provider model ID</span><input className="input mono" value={f.provider_model_id} placeholder="openai/gpt-4.1-mini" onChange={set('provider_model_id')} /></label>
-          <label className="field span2"><span className="flabel">Description</span><input className="input" value={f.description} onChange={set('description')} /></label>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Serves</legend>
-        <div className="row" style={{ gap: 16 }}>
-          {MODALITIES.map((x) => <label key={x} className="row small"><input type="checkbox" checked={modes.includes(x)} onChange={() => toggle(x)} /> {x}</label>)}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Limits and cost</legend>
-        <div className="form2 three">
-          <label className="field"><span className="flabel">Context window (tokens)</span><input className="input" inputMode="numeric" value={f.context_window} onChange={set('context_window')} /></label>
-          <label className="field"><span className="flabel">Max output tokens</span><input className="input" inputMode="numeric" value={f.max_output} onChange={set('max_output')} /></label>
-          <label className="field"><span className="flabel">Cost type</span>
-            <select className="input" value={f.cost_type} onChange={set('cost_type')}><option>low</option><option>medium</option><option>high</option></select></label>
-          <label className="field"><span className="flabel">Tier (plan access)</span>
-            <select className="input" value={f.tier} onChange={set('tier')}><option>lite</option><option>standard</option><option>frontier</option></select></label>
-          <label className="field"><span className="flabel">Sort</span><input className="input" inputMode="numeric" value={f.sort} onChange={set('sort')} /></label>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Sampling and reasoning (blank = provider default)</legend>
-        <div className="form2 three">
-          <label className="field"><span className="flabel">Temperature (0–2)</span><input className="input" inputMode="decimal" value={f.temperature} onChange={set('temperature')} /></label>
-          <label className="field"><span className="flabel">Top p (0–1)</span><input className="input" inputMode="decimal" value={f.top_p} onChange={set('top_p')} /></label>
-          <label className="field"><span className="flabel">Top k</span><input className="input" inputMode="numeric" value={f.top_k} onChange={set('top_k')} /></label>
-          <label className="field"><span className="flabel">Reasoning effort</span>
-            <select className="input" value={f.reasoning_effort} onChange={set('reasoning_effort')}>
-              <option value="">Provider default</option><option>none</option><option>minimal</option><option>low</option><option>medium</option><option>high</option>
-            </select></label>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Connection</legend>
-        <div className="form2 three">
-          <label className="field span2"><span className="flabel">Base URL (blank = provider's)</span><input className="input mono" value={f.base_url} placeholder="https://…/v1" onChange={set('base_url')} /></label>
-          <label className="field"><span className="flabel">Timeout (seconds)</span><input className="input" inputMode="numeric" value={f.timeout_s} onChange={set('timeout_s')} /></label>
-          <label className="field"><span className="flabel">Empty-reply retries (0–5)</span><input className="input" inputMode="numeric" value={f.empty_retries} onChange={set('empty_retries')} /></label>
-          {m && <label className="field span2"><span className="flabel">Fallback model IDs (comma-separated)</span><input className="input" value={f.fallbacks} onChange={set('fallbacks')} /></label>}
-        </div>
-      </fieldset>
-    </ActionDialog>
-  )
-}
-
-function Prompts() {
-  const { can } = useAdmin()
-  const { data, error, reload } = useLoad<{ items: Prompt[] }>('/catalog/prompts')
-  const [edit, setEdit] = useState<Prompt | 'new' | null>(null)
-  return (
-    <>
-      {error && <div className="banner err">{error}</div>}
-      <p className="caption">The <b>General</b> prompt goes to every chat. A conversation's category prompt is added after it. Users pick a category in the apps; turning one off hides it and stops its prompt.</p>
-      {can('catalog:write') && <div className="row"><span className="spacer" /><button className="btn brand" onClick={() => setEdit('new')}>New category</button></div>}
-      <Table rows={data?.items ?? []} rowKey={(p) => p.id} onRow={can('catalog:write') ? setEdit : undefined} cols={[
-        { label: 'Category', cell: (p) => <div><b>{p.name}</b><div className="caption mono">{p.id}</div></div> },
-        { label: 'System prompt', cell: (p) => <div className="small prompt-text">{p.system_prompt.length > 220 ? p.system_prompt.slice(0, 220) + '…' : p.system_prompt}</div> },
-        { label: 'Chats', align: 'right', cell: (p) => p.conversations },
-        { label: 'Status', cell: (p) => <Status s={p.active ? 'active' : 'disabled'} /> },
-      ]} />
-      {edit && <PromptForm p={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={reload} />}
-    </>
-  )
-}
-
-function PromptForm({ p, onClose, onDone }: { p: Prompt | null; onClose: () => void; onDone: () => void }) {
-  const [id, setId] = useState(p?.id ?? '')
-  const [name, setName] = useState(p?.name ?? '')
-  const [prompt, setPrompt] = useState(p?.system_prompt ?? '')
-  const [sort, setSort] = useState(String(p?.sort ?? 100))
-  const [active, setActive] = useState(p?.active ?? true)
-  const report = useReport()
-  return (
-    <ActionDialog wide title={p ? 'Edit ' + p.name : 'New category'} confirm="Save" onClose={onClose} note="Applies to new messages within 30 seconds."
-      onSubmit={async (reason) => {
-        report(await aput<Mutation>(`/catalog/prompts/${encodeURIComponent(id)}`, { reason, data: { create: !p, name, system_prompt: prompt, active, sort: parseInt(sort, 10) || 0 } }), 'Saved')
-        onDone()
-      }}>
-      <div className="form2 three">
-        <label className="field"><span className="flabel">Category ID</span><input className="input mono" value={id} disabled={!!p} placeholder="travel" onChange={(e) => setId(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} /></label>
-        <label className="field"><span className="flabel">Category name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field"><span className="flabel">Sort</span><input className="input" inputMode="numeric" value={sort} onChange={(e) => setSort(e.target.value.replace(/\D/g, ''))} /></label>
-      </div>
-      <label className="field">
-        <span className="flabel">System prompt ({prompt.length.toLocaleString()} / 8,000)</span>
-        <textarea className="input" rows={10} value={prompt} maxLength={8000} onChange={(e) => setPrompt(e.target.value)} />
-      </label>
-      <label className="row small"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Enabled</label>
-    </ActionDialog>
+      <FormSection>Identity</FormSection>
+      <Row gutter={12}>
+        <Col {...half}>
+          <Form.Item name="model_id" label="Model ID (ours)" normalize={(v: string) => v.toLowerCase().replace(/[^a-z0-9._-]/g, '')} rules={[{ required: !m }]}>
+            <Input className="mono" disabled={!!m} placeholder="or-gpt-4.1-mini" />
+          </Form.Item>
+        </Col>
+        <Col {...half}><Form.Item name="display_name" label="Model name" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item></Col>
+        <Col {...half}>
+          <Form.Item name="provider_id" label="Provider" rules={[{ required: true }]}>
+            <Select disabled={!!m} options={providers.map((p) => ({ value: p.id, label: p.name }))} />
+          </Form.Item>
+        </Col>
+        <Col {...half}><Form.Item name="provider_model_id" label="Provider model ID" rules={[{ required: true, whitespace: true }]}><Input className="mono" placeholder="openai/gpt-4.1-mini" /></Form.Item></Col>
+        <Col xs={24} sm={14}><Form.Item name="description" label="Description"><Input /></Form.Item></Col>
+        <Col xs={24} sm={10}>
+          <Form.Item name="modes" label="Serves" rules={[{ required: true, type: 'array', min: 1, message: 'Pick at least one of text, image or video' }]}>
+            <Checkbox.Group options={MODALITIES} />
+          </Form.Item>
+        </Col>
+      </Row>
+      <FormSection>Limits and cost</FormSection>
+      <Row gutter={12}>
+        <Col {...quarter}><Form.Item name="context_window" label="Context (tokens)" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col {...quarter}><Form.Item name="max_output" label="Max output" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col {...quarter}><Form.Item name="cost_type" label="Cost type"><Select options={opts(['low', 'medium', 'high'])} /></Form.Item></Col>
+        <Col {...quarter}><Form.Item name="tier" label="Tier" tooltip="Which plans can use it"><Select options={opts(['lite', 'standard', 'frontier'])} /></Form.Item></Col>
+      </Row>
+      <FormSection>Sampling and reasoning · blank = provider default</FormSection>
+      <Row gutter={12}>
+        <Col xs={12} sm={6}><Form.Item name="temperature" label="Temperature"><InputNumber min={0} max={2} step={0.1} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={6}><Form.Item name="top_p" label="Top p"><InputNumber min={0} max={1} step={0.05} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={6}><Form.Item name="top_k" label="Top k"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={6}>
+          <Form.Item name="reasoning_effort" label="Reasoning">
+            <Select options={[{ value: '', label: 'Provider default' }, ...opts(['none', 'minimal', 'low', 'medium', 'high'])]} />
+          </Form.Item>
+        </Col>
+      </Row>
+      <FormSection>Connection</FormSection>
+      <Row gutter={12}>
+        <Col xs={24} sm={12}><Form.Item name="base_url" label="Base URL" tooltip="Blank uses the provider's"><Input className="mono" placeholder="https://…/v1" /></Form.Item></Col>
+        <Col xs={8} sm={4}><Form.Item name="timeout_s" label="Timeout (s)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={8} sm={4}><Form.Item name="empty_retries" label="Retries" tooltip="Retries on an empty reply"><InputNumber min={0} max={5} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={8} sm={4}><Form.Item name="sort" label="Sort" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
+        {m && (
+          <Col span={24}>
+            <Form.Item name="fallbacks" label="Fallback models">
+              <Select mode="multiple" allowClear options={models.filter((x) => x.id !== m.id).map((x) => ({ value: x.id, label: `${x.display_name} (${x.id})` }))} />
+            </Form.Item>
+          </Col>
+        )}
+      </Row>
+    </FormModal>
   )
 }
 
 function PriceDialog({ m, onClose, onDone }: { m: Model; onClose: () => void; onDone: () => void }) {
-  const hist = useLoad<{ items: { id: string; effective_from: string; in_mc_per_1k: number; out_mc_per_1k: number; image_mc: number }[] }>(`/catalog/models/${m.id}/prices`)
-  const [inp, setIn] = useState(String(m.in_mc_per_1k ?? ''))
-  const [out, setOut] = useState(String(m.out_mc_per_1k ?? ''))
-  const [img, setImg] = useState(String(m.image_mc ?? 0))
+  const hist = useLoad<Items<{ id: string; effective_from: string; in_mc_per_1k: number; out_mc_per_1k: number; image_mc: number }>>(`/catalog/models/${m.id}/prices`)
   const report = useReport()
   return (
-    <ActionDialog title={'Publish a new price for ' + m.display_name} dual onClose={onClose}
+    <FormModal<{ in: number; out: number; img: number }> title={'Publish a new price for ' + m.display_name} dual width={600} onClose={onClose}
       note="A new price version takes effect when the second admin approves. Existing holds keep the price they were reserved at."
-      onSubmit={async (reason) => {
-        report(await apost<Mutation>(`/catalog/models/${m.id}/prices`, { reason, data: { in_mc_per_1k: +inp, out_mc_per_1k: +out, image_mc: +img } }))
+      initialValues={{ in: m.in_mc_per_1k ?? undefined, out: m.out_mc_per_1k ?? undefined, img: m.image_mc ?? 0 }}
+      onSubmit={async (v, reason) => {
+        report(await apost<Mutation>(`/catalog/models/${m.id}/prices`, { reason, data: { in_mc_per_1k: v.in, out_mc_per_1k: v.out, image_mc: v.img } }))
         onDone()
       }}>
-      <div className="form2 three">
-        <label className="field"><span className="flabel">Input mc / 1k tok</span><input className="input" inputMode="numeric" value={inp} onChange={(e) => setIn(e.target.value.replace(/\D/g, ''))} /></label>
-        <label className="field"><span className="flabel">Output mc / 1k tok</span><input className="input" inputMode="numeric" value={out} onChange={(e) => setOut(e.target.value.replace(/\D/g, ''))} /></label>
-        <label className="field"><span className="flabel">Image mc</span><input className="input" inputMode="numeric" value={img} onChange={(e) => setImg(e.target.value.replace(/\D/g, ''))} /></label>
-      </div>
-      <details className="small">
-        <summary>Price history ({hist.data?.items.length ?? 0})</summary>
-        <table className="tbl compact">
-          <tbody>
-            {hist.data?.items.map((p) => (
-              <tr key={p.id}><td className="caption">{when(p.effective_from)}</td><td style={{ textAlign: 'right' }}>{p.in_mc_per_1k} / {p.out_mc_per_1k} mc</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-    </ActionDialog>
+      <Row gutter={12}>
+        <Col span={8}><Form.Item name="in" label="Input mc / 1k tok" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="out" label="Output mc / 1k tok" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="img" label="Image mc" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+      </Row>
+      <Table size="small" rowKey="id" loading={hist.loading} pagination={{ pageSize: 5, size: 'small' }} dataSource={hist.data?.items ?? []}
+        title={() => <Typography.Text strong>Price history</Typography.Text>} style={{ marginBottom: 10 }}
+        columns={[
+          { title: 'Effective', dataIndex: 'effective_from', render: (x: string) => when(x) },
+          { title: 'In / out mc', align: 'right', render: (_, p) => `${p.in_mc_per_1k} / ${p.out_mc_per_1k}` },
+          { title: 'Image mc', dataIndex: 'image_mc', align: 'right' },
+        ]} />
+    </FormModal>
   )
 }
 
+// ── System prompts ──
+function Prompts() {
+  const { can } = useAdmin()
+  const [reload, bump] = useReload()
+  const [dlg, setDlg] = useState<null | { k: 'new' } | { k: 'view' | 'edit' | 'delete'; p: Prompt }>(null)
+  const report = useReport()
+  const write = can('catalog:write')
+  const close = () => setDlg(null)
+  const cols: DCol<Prompt>[] = [
+    { key: 'name', title: 'Category', kind: 'text', render: (p) => <div><b>{p.name}</b><div><Mono muted>{p.id}</Mono></div></div> },
+    { key: 'system_prompt', title: 'System prompt', kind: 'text', sort: false,
+      render: (p) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 520 }}>{p.system_prompt}</Typography.Paragraph> },
+    { key: 'conversations', title: 'Chats', kind: 'num', align: 'right' },
+    { key: 'active', title: 'Status', kind: 'bool', render: (p) => <Status s={p.active ? 'active' : 'disabled'} /> },
+    { key: 'sort', title: 'Sort', kind: 'num', align: 'right' },
+  ]
+  return (
+    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+      <Alert type="info" showIcon title={<>The <b>General</b> prompt goes to every chat. A conversation's category prompt is added after it. Users pick a category in the apps; turning one off hides it and stops its prompt.</>} />
+      <DataTable<Prompt> path="/catalog/prompts" columns={cols} reload={reload} searchPlaceholder="Category or prompt text"
+        onRow={(p) => setDlg({ k: 'view', p })}
+        toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>New category</Button>}
+        actions={(p) => [
+          { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
+          { key: 'edit', label: 'Edit', icon: <EditOutlined />, hidden: !write, onClick: () => setDlg({ k: 'edit', p }) },
+          { key: 'delete', label: 'Delete', icon: <DeleteOutlined />, danger: true, hidden: !write || p.id === 'general', onClick: () => setDlg({ k: 'delete', p }) },
+        ]} />
+      {dlg?.k === 'view' && (
+        <ViewModal title={dlg.p.name} onClose={close} width={720}
+          footer={write && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', p: dlg.p })}>Edit</Button>}
+          items={[
+            { label: 'Category ID', value: <Mono>{dlg.p.id}</Mono> },
+            { label: 'Status', value: <Status s={dlg.p.active ? 'active' : 'disabled'} /> },
+            { label: 'Conversations', value: dlg.p.conversations },
+            { label: 'Sort', value: dlg.p.sort },
+            { label: 'System prompt', value: <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{dlg.p.system_prompt}</Typography.Paragraph> },
+          ]} />
+      )}
+      {(dlg?.k === 'new' || dlg?.k === 'edit') && <PromptForm p={dlg.k === 'edit' ? dlg.p : null} onClose={close} onDone={bump} />}
+      {dlg?.k === 'delete' && (
+        <FormModal danger title={`Delete ${dlg.p.name}?`} confirm="Delete" onClose={close}
+          note="Only categories no conversation uses can be deleted. Turn a used one off instead."
+          onSubmit={async (_, reason) => { report(await adelete<Mutation>(`/catalog/prompts/${encodeURIComponent(dlg.p.id)}`, { reason }), 'Category deleted'); bump() }} />
+      )}
+    </Space>
+  )
+}
+
+function PromptForm({ p, onClose, onDone }: { p: Prompt | null; onClose: () => void; onDone: () => void }) {
+  const report = useReport()
+  return (
+    <FormModal<{ id: string; name: string; system_prompt: string; sort: number; active: boolean }> width={760} title={p ? 'Edit ' + p.name : 'New category'}
+      onClose={onClose} note="Applies to new messages within 30 seconds."
+      initialValues={{ id: p?.id ?? '', name: p?.name ?? '', system_prompt: p?.system_prompt ?? '', sort: p?.sort ?? 100, active: p?.active ?? true }}
+      onSubmit={async (v, reason) => {
+        report(await aput<Mutation>(`/catalog/prompts/${encodeURIComponent(v.id ?? p?.id)}`, { reason, data: { create: !p, name: v.name, system_prompt: v.system_prompt, active: v.active, sort: v.sort ?? 0 } }), 'Saved')
+        onDone()
+      }}>
+      <Row gutter={12}>
+        <Col xs={24} sm={7}>
+          <Form.Item name="id" label="Category ID" normalize={(v: string) => v.toLowerCase().replace(/[^a-z0-9_]/g, '')} rules={[{ required: !p }, { min: 2, max: 40 }]}>
+            <Input className="mono" disabled={!!p} placeholder="travel" />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={9}><Form.Item name="name" label="Category name" rules={[{ required: true, whitespace: true }, { max: 60 }]}><Input /></Form.Item></Col>
+        <Col xs={12} sm={4}><Form.Item name="sort" label="Sort"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={4}><Form.Item name="active" label="Enabled" valuePropName="checked" className="fm-inline-switch"><Switch /></Form.Item></Col>
+      </Row>
+      <Form.Item name="system_prompt" label="System prompt" rules={[{ required: true, whitespace: true }, { max: 8000 }]}>
+        <Input.TextArea autoSize={{ minRows: 6, maxRows: 16 }} showCount maxLength={8000} />
+      </Form.Item>
+    </FormModal>
+  )
+}
+
+// ── Plans ──
 const entLabel: Record<string, string> = {
   features: 'Features', tiers: 'Model tiers', upstreams: 'Upstreams', daily_allowance_mc: 'Daily allowance',
   concurrency: 'Concurrent requests', rpm: 'Requests / min', max_input_tokens: 'Max input tokens',
@@ -309,186 +363,233 @@ const fmtEnt = (k: string, v: unknown): string =>
 
 function Plans() {
   const { can } = useAdmin()
-  const { data, error, reload } = useLoad<{ items: Plan[] }>('/catalog/plans')
-  const [edit, setEdit] = useState<Plan | null>(null)
-  const plans = data?.items ?? []
-  const keys = [...new Set(plans.flatMap((p) => Object.keys(p.entitlements)))]
+  const [reload, bump] = useReload()
+  const [dlg, setDlg] = useState<null | { k: 'view' | 'edit'; p: Plan }>(null)
+  const cols: DCol<Plan>[] = [
+    { key: 'name', title: 'Plan', kind: 'text', render: (p) => <Space><b>{p.name}</b>{p.pending_edit && <Tag color="orange">pending</Tag>}</Space> },
+    { key: 'price_poisha', title: 'Price / month', kind: 'num', scale: 100, unit: '৳', align: 'right', render: (p) => (p.price_poisha ? taka(p.price_poisha) : 'Free') },
+    { key: 'monthly_credits_mc', title: 'Monthly credits', kind: 'num', scale: 1000, align: 'right', render: (p) => credits(p.monthly_credits_mc) },
+    { key: 'subscribers', title: 'Subscribers', kind: 'num', align: 'right' },
+    { key: 'active', title: 'Offered', kind: 'bool', render: (p) => <Status s={p.active ? 'active' : 'inactive'} /> },
+    { key: 'version', title: 'Version', kind: 'num', align: 'right', render: (p) => 'v' + p.version },
+    { key: 'rank', title: 'Rank', kind: 'num', align: 'right' },
+  ]
   return (
     <>
-      {error && <div className="banner err">{error}</div>}
-      <div className="tbl-wrap">
-        <table className="tbl matrix">
-          <thead>
-            <tr>
-              <th />
-              {plans.map((p) => (
-                <th key={p.id}>
-                  <div className="row"><b className="plan-name">{p.name}</b>{!p.active && <Status s="inactive" />}{p.pending_edit && <span className="pill warn">pending</span>}</div>
-                  <div className="caption">v{p.version} · {p.subscribers} subscribers</div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td className="caption">Price / month</td>{plans.map((p) => <td key={p.id}><b>{p.price_poisha ? taka(p.price_poisha) : 'Free'}</b></td>)}</tr>
-            <tr><td className="caption">Monthly credits</td>{plans.map((p) => <td key={p.id}>{credits(p.monthly_credits_mc)}</td>)}</tr>
-            {keys.map((k) => (
-              <tr key={k}><td className="caption">{entLabel[k] ?? k}</td>{plans.map((p) => <td key={p.id} className="small">{fmtEnt(k, p.entitlements[k])}</td>)}</tr>
-            ))}
-            {can('catalog:write') && (
-              <tr><td />{plans.map((p) => <td key={p.id}><button className="btn small" onClick={() => setEdit(p)}>Edit {p.name}</button></td>)}</tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      {edit && <PlanEdit p={edit} onClose={() => setEdit(null)} onDone={reload} />}
+      <DataTable<Plan> path="/catalog/plans" columns={cols} reload={reload} searchPlaceholder="Plan ID or name" onRow={(p) => setDlg({ k: 'view', p })}
+        actions={(p) => [
+          { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
+          { key: 'edit', label: 'Edit…', icon: <EditOutlined />, hidden: !can('catalog:write'), onClick: () => setDlg({ k: 'edit', p }) },
+        ]} />
+      <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+        Plans can't be created or deleted here: subscriptions and entitlements reference them. Take one off sale by turning off “Offered”.
+      </Typography.Text>
+      {dlg?.k === 'view' && (
+        <ViewModal title={dlg.p.name} onClose={() => setDlg(null)} width={720}
+          footer={can('catalog:write') && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', p: dlg.p })}>Edit…</Button>}
+          items={[
+            { label: 'Plan ID', value: <Mono>{dlg.p.id}</Mono> },
+            { label: 'Price', value: dlg.p.price_poisha ? `${taka(dlg.p.price_poisha)} / ${dlg.p.period}` : 'Free' },
+            { label: 'Monthly credits', value: credits(dlg.p.monthly_credits_mc) },
+            { label: 'Subscribers', value: dlg.p.subscribers },
+            { label: 'Status', value: <><Status s={dlg.p.active ? 'active' : 'inactive'} /> v{dlg.p.version}{dlg.p.pending_edit && <Tag color="orange" style={{ marginInlineStart: 6 }}>change pending</Tag>}</> },
+            ...Object.entries(dlg.p.entitlements).map(([k, v]) => ({ label: entLabel[k] ?? k, value: fmtEnt(k, v) })),
+          ]} />
+      )}
+      {dlg?.k === 'edit' && <PlanEdit p={dlg.p} onClose={() => setDlg(null)} onDone={bump} />}
     </>
   )
 }
 
 function PlanEdit({ p, onClose, onDone }: { p: Plan; onClose: () => void; onDone: () => void }) {
-  const [name, setName] = useState(p.name)
-  const [price, setPrice] = useState(String(p.price_poisha / 100))
-  const [cr, setCr] = useState(String(p.monthly_credits_mc / 1000))
-  const [ent, setEnt] = useState(JSON.stringify(p.entitlements, null, 2))
-  const [active, setActive] = useState(p.active)
   const report = useReport()
   return (
-    <ActionDialog title={'Edit ' + p.name} dual onClose={onClose}
+    <FormModal<{ name: string; price: number; cr: number; ent: string; active: boolean }> title={'Edit ' + p.name} dual width={680} onClose={onClose}
       note="Changes apply to new purchases and renewals after approval. Current periods keep what they paid for."
-      onSubmit={async (reason) => {
-        let e: unknown
-        try { e = JSON.parse(ent) } catch { throw new Error('Entitlements must be valid JSON') }
+      initialValues={{ name: p.name, price: p.price_poisha / 100, cr: p.monthly_credits_mc / 1000, ent: JSON.stringify(p.entitlements, null, 2), active: p.active }}
+      onSubmit={async (v, reason) => {
+        const e = JSON.parse(v.ent)
         const data: Record<string, unknown> = {}
-        if (name !== p.name) data.name = name
-        const pp = Math.round(parseFloat(price) * 100)
+        if (v.name !== p.name) data.name = v.name
+        const pp = Math.round(v.price * 100)
         if (pp !== p.price_poisha) data.price_poisha = pp
-        const mc = Math.round(parseFloat(cr) * 1000)
+        const mc = Math.round(v.cr * 1000)
         if (mc !== p.monthly_credits_mc) data.monthly_credits_mc = mc
         if (JSON.stringify(e) !== JSON.stringify(p.entitlements)) data.entitlements = e
-        if (active !== p.active) data.active = active
+        if (v.active !== p.active) data.active = v.active
         if (Object.keys(data).length === 0) throw new Error('Nothing changed')
         report(await apatch<Mutation>(`/catalog/plans/${p.id}`, { reason, data }))
         onDone()
       }}>
-      <div className="form2 three">
-        <label className="field"><span className="flabel">Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field"><span className="flabel">Price (৳ / month)</span><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="field"><span className="flabel">Monthly credits</span><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></label>
-      </div>
-      <label className="field">
-        <span className="flabel">Entitlements (JSON)</span>
-        <textarea className="input mono json-edit" rows={10} spellCheck={false} value={ent} onChange={(e) => setEnt(e.target.value)} />
-      </label>
-      <label className="row small"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Offered to customers</label>
-    </ActionDialog>
+      <Row gutter={12}>
+        <Col xs={24} sm={7}><Form.Item name="name" label="Name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+        <Col xs={12} sm={6}><Form.Item name="price" label="Price (৳ / month)" rules={[{ required: true }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={6}><Form.Item name="cr" label="Monthly credits" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={24} sm={5}><Form.Item name="active" label="Offered" valuePropName="checked" className="fm-inline-switch"><Switch /></Form.Item></Col>
+      </Row>
+      <Form.Item name="ent" label="Entitlements (JSON)" rules={[{ validator: (_, v) => { try { JSON.parse(v); return Promise.resolve() } catch { return Promise.reject(new Error('Entitlements must be valid JSON')) } } }]}>
+        <Input.TextArea autoSize={{ minRows: 6, maxRows: 16 }} spellCheck={false} className="mono" />
+      </Form.Item>
+    </FormModal>
   )
 }
 
+// ── Top-up packs ──
 function Products() {
   const { can } = useAdmin()
-  const { data, error, reload } = useLoad<{ items: Product[] }>('/catalog/products')
-  const [edit, setEdit] = useState<Product | 'new' | null>(null)
+  const [reload, bump] = useReload()
+  const [dlg, setDlg] = useState<null | { k: 'new' } | { k: 'view' | 'edit' | 'delete'; p: Product }>(null)
+  const report = useReport()
+  const write = can('catalog:write')
+  const close = () => setDlg(null)
+  const cols: DCol<Product>[] = [
+    { key: 'id', title: 'Pack', kind: 'text', render: (p) => <Space><Mono>{p.id}</Mono>{p.pending_edit && <Tag color="orange">pending</Tag>}</Space> },
+    { key: 'price_poisha', title: 'Price', kind: 'num', scale: 100, unit: '৳', align: 'right', render: (p) => <b>{taka(p.price_poisha)}</b> },
+    { key: 'credits_mc', title: 'Credits', kind: 'num', scale: 1000, align: 'right', render: (p) => credits(p.credits_mc) },
+    { key: 'per', title: 'Per ৳1', align: 'right', render: (p) => <Typography.Text type="secondary">{(p.credits_mc / 1000 / (p.price_poisha / 100)).toFixed(1)}</Typography.Text> },
+    { key: 'validity_days', title: 'Valid', kind: 'num', unit: 'days', align: 'right', render: (p) => `${p.validity_days} d` },
+    { key: 'sold_30d', title: 'Sold, 30 d', kind: 'num', align: 'right' },
+    { key: 'active', title: 'On sale', kind: 'bool', render: (p) => <Status s={p.active ? 'active' : 'disabled'} /> },
+  ]
   return (
     <>
-      {error && <div className="banner err">{error}</div>}
-      {can('catalog:write') && <div className="row"><span className="spacer" /><button className="btn brand" onClick={() => setEdit('new')}>New pack</button></div>}
-      <Table rows={data?.items ?? []} rowKey={(p) => p.id} onRow={can('catalog:write') ? setEdit : undefined} cols={[
-        { label: 'Pack', cell: (p) => <span className="mono small">{p.id}</span> },
-        { label: 'Price', align: 'right', cell: (p) => <b>{taka(p.price_poisha)}</b> },
-        { label: 'Credits', align: 'right', cell: (p) => credits(p.credits_mc) },
-        { label: 'Per ৳1', align: 'right', cell: (p) => <span className="caption">{(p.credits_mc / 1000 / (p.price_poisha / 100)).toFixed(1)}</span> },
-        { label: 'Valid', align: 'right', cell: (p) => <span className="caption">{p.validity_days} d</span> },
-        { label: 'Sold, 30 d', align: 'right', cell: (p) => p.sold_30d },
-        { label: 'Status', cell: (p) => <>{<Status s={p.active ? 'active' : 'disabled'} />}{p.pending_edit && <span className="pill warn" style={{ marginLeft: 6 }}>pending</span>}</> },
-      ]} />
-      {edit && <ProductEdit p={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={reload} />}
-    </>
-  )
-}
-
-function ProductEdit({ p, onClose, onDone }: { p: Product | null; onClose: () => void; onDone: () => void }) {
-  const [id, setId] = useState(p?.id ?? 'topup_')
-  const [price, setPrice] = useState(p ? String(p.price_poisha / 100) : '')
-  const [cr, setCr] = useState(p ? String(p.credits_mc / 1000) : '')
-  const [days, setDays] = useState(String(p?.validity_days ?? 365))
-  const [active, setActive] = useState(p?.active ?? true)
-  const report = useReport()
-  return (
-    <ActionDialog title={p ? 'Edit ' + p.id : 'New top-up pack'} dual onClose={onClose} note="Top-up packs start at ৳5."
-      onSubmit={async (reason) => {
-        const data = { create: !p, price_poisha: Math.round(parseFloat(price) * 100), credits_mc: Math.round(parseFloat(cr) * 1000), validity_days: parseInt(days, 10), active }
-        report(await aput<Mutation>(`/catalog/products/${encodeURIComponent(id)}`, { reason, data }))
-        onDone()
-      }}>
-      <div className="form2">
-        <label className="field span2"><span className="flabel">Pack ID</span><input className="input mono" value={id} disabled={!!p} onChange={(e) => setId(e.target.value.replace(/[^a-z0-9_]/g, ''))} /></label>
-        <label className="field"><span className="flabel">Price (৳)</span><input className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="field"><span className="flabel">Credits</span><input className="input" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} /></label>
-        <label className="field"><span className="flabel">Valid for (days)</span><input className="input" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} /></label>
-        <label className="row small" style={{ alignSelf: 'end' }}><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> On sale</label>
-      </div>
-    </ActionDialog>
-  )
-}
-
-function Providers() {
-  const { can } = useAdmin()
-  const { data, error, reload } = useLoad<{ items: Provider[] }>('/catalog/providers')
-  const [kill, setKill] = useState<Provider | null>(null)
-  const [edit, setEdit] = useState<Provider | 'new' | null>(null)
-  const report = useReport()
-  return (
-    <>
-      {error && <div className="banner err">{error}</div>}
-      <p className="caption">Any OpenAI-compatible API works. API keys stay in the server's environment: name the variable here, set its value in the server's <span className="mono">.env</span>. New providers must also be added to a plan's <span className="mono">upstreams</span> before its users can reach them.</p>
-      {can('catalog:write') && <div className="row"><span className="spacer" /><button className="btn brand" onClick={() => setEdit('new')}>Add provider</button></div>}
-      <Table rows={data?.items ?? []} rowKey={(p) => p.id} cols={[
-        { label: 'Provider', cell: (p) => <div><b>{p.name}</b><div className="caption mono">{p.id}</div></div> },
-        { label: 'Base URL', cell: (p) => <span className="small mono">{p.base_url || 'server default'}</span> },
-        { label: 'API key', cell: (p) => p.api_key_env ? <span className="small"><span className="mono">{p.api_key_env}</span> · {p.key_set ? <Status s="active" /> : <span className="pill warn">not set</span>}</span> : <span className="pill warn">none</span> },
-        { label: 'Models', align: 'right', cell: (p) => p.models },
-        { label: 'Status', cell: (p) => <Status s={p.status} /> },
-        { label: '', align: 'right', cell: (p) => (
-          <span className="row" style={{ justifyContent: 'flex-end' }}>
-            {can('catalog:write') && <button className="btn ghost small" onClick={() => setEdit(p)}>Edit</button>}
-            {can('killswitch:write') && <button className={'btn small ' + (p.status === 'disabled' ? '' : 'danger')} onClick={() => setKill(p)}>{p.status === 'disabled' ? 'Re-enable' : 'Disable all models'}</button>}
-          </span>
-        ) },
-      ]} />
-      {edit && <ProviderForm p={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={reload} />}
-      {kill && (
-        <ActionDialog title={(kill.status === 'disabled' ? 'Re-enable ' : 'Disable ') + kill.name} danger={kill.status !== 'disabled'} confirm="Apply now"
-          note={kill.status !== 'disabled' ? `Hides all ${kill.models} models from this provider until re-enabled.` : undefined}
-          onClose={() => setKill(null)}
-          onSubmit={async (reason) => {
-            report(await apost<Mutation>(`/catalog/providers/${kill.id}/status`, { reason, data: { status: kill.status === 'disabled' ? 'active' : 'disabled' } }), 'Provider updated')
-            reload()
-          }} />
+      <DataTable<Product> path="/catalog/products" columns={cols} reload={reload} searchPlaceholder="Pack ID" onRow={(p) => setDlg({ k: 'view', p })}
+        toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>New pack</Button>}
+        actions={(p) => [
+          { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
+          { key: 'edit', label: 'Edit…', icon: <EditOutlined />, hidden: !write, onClick: () => setDlg({ k: 'edit', p }) },
+          { key: 'delete', label: 'Delete…', icon: <DeleteOutlined />, danger: true, hidden: !write, onClick: () => setDlg({ k: 'delete', p }) },
+        ]} />
+      {dlg?.k === 'view' && (
+        <ViewModal title={dlg.p.id} onClose={close}
+          footer={write && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', p: dlg.p })}>Edit…</Button>}
+          items={[
+            { label: 'Pack ID', value: <Mono>{dlg.p.id}</Mono> },
+            { label: 'Price', value: taka(dlg.p.price_poisha) },
+            { label: 'Credits', value: credits(dlg.p.credits_mc) },
+            { label: 'Valid for', value: `${dlg.p.validity_days} days` },
+            { label: 'Sold, 30 days', value: dlg.p.sold_30d },
+            { label: 'Status', value: <><Status s={dlg.p.active ? 'active' : 'disabled'} />{dlg.p.pending_edit && <Tag color="orange" style={{ marginInlineStart: 6 }}>change pending</Tag>}</> },
+          ]} />
+      )}
+      {(dlg?.k === 'new' || dlg?.k === 'edit') && <ProductEdit p={dlg.k === 'edit' ? dlg.p : null} onClose={close} onDone={bump} />}
+      {dlg?.k === 'delete' && (
+        <FormModal danger dual title={`Delete ${dlg.p.id}?`} onClose={close}
+          note="Only packs that were never bought can be deleted. Take a sold pack off sale instead."
+          onSubmit={async (_, reason) => { report(await adelete<Mutation>(`/catalog/products/${encodeURIComponent(dlg.p.id)}`, { reason })); bump() }} />
       )}
     </>
   )
 }
 
-function ProviderForm({ p, onClose, onDone }: { p: Provider | null; onClose: () => void; onDone: () => void }) {
-  const [id, setId] = useState(p?.id ?? '')
-  const [name, setName] = useState(p?.name ?? '')
-  const [base, setBase] = useState(p?.base_url ?? '')
-  const [env, setEnv] = useState(p?.api_key_env ?? '')
+function ProductEdit({ p, onClose, onDone }: { p: Product | null; onClose: () => void; onDone: () => void }) {
   const report = useReport()
   return (
-    <ActionDialog title={p ? 'Edit ' + p.name : 'Add a provider'} confirm="Save" onClose={onClose}
-      note="The key itself never goes in the console: set the variable on the server and restart the API."
-      onSubmit={async (reason) => {
-        report(await aput<Mutation>(`/catalog/providers/${encodeURIComponent(id)}`, { reason, data: { create: !p, name, base_url: base.trim(), api_key_env: env } }), 'Provider saved')
+    <FormModal<{ id: string; price: number; cr: number; days: number; active: boolean }> title={p ? 'Edit ' + p.id : 'New top-up pack'} dual onClose={onClose}
+      note="Top-up packs start at ৳5."
+      initialValues={{ id: p?.id ?? 'topup_', price: p ? p.price_poisha / 100 : undefined, cr: p ? p.credits_mc / 1000 : undefined, days: p?.validity_days ?? 365, active: p?.active ?? true }}
+      onSubmit={async (v, reason) => {
+        const data = { create: !p, price_poisha: Math.round(v.price * 100), credits_mc: Math.round(v.cr * 1000), validity_days: v.days, active: v.active }
+        report(await aput<Mutation>(`/catalog/products/${encodeURIComponent(p?.id ?? v.id)}`, { reason, data }))
         onDone()
       }}>
-      <div className="form2">
-        <label className="field"><span className="flabel">Provider ID</span><input className="input mono" value={id} disabled={!!p} placeholder="together" onChange={(e) => setId(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} /></label>
-        <label className="field"><span className="flabel">Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field span2"><span className="flabel">Base URL (blank = server default)</span><input className="input mono" value={base} placeholder="https://api.together.xyz/v1" onChange={(e) => setBase(e.target.value)} /></label>
-        <label className="field span2"><span className="flabel">API key environment variable</span><input className="input mono" value={env} placeholder="TOGETHER_API_KEY" onChange={(e) => setEnv(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))} /></label>
-      </div>
-    </ActionDialog>
+      <Row gutter={12}>
+        <Col span={16}>
+          <Form.Item name="id" label="Pack ID" normalize={(v: string) => v.replace(/[^a-z0-9_]/g, '')} rules={[{ required: true }]}>
+            <Input className="mono" disabled={!!p} />
+          </Form.Item>
+        </Col>
+        <Col span={8}><Form.Item name="active" label="On sale" valuePropName="checked" className="fm-inline-switch"><Switch /></Form.Item></Col>
+        <Col span={8}><Form.Item name="price" label="Price (৳)" rules={[{ required: true }, { type: 'number', min: 5, message: 'At least ৳5' }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="cr" label="Credits" rules={[{ required: true }, { type: 'number', min: 0.001 }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="days" label="Valid (days)" rules={[{ required: true }, { type: 'number', min: 1 }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+      </Row>
+    </FormModal>
   )
 }
+
+// ── Providers ──
+function Providers() {
+  const { can } = useAdmin()
+  const [reload, bump] = useReload()
+  const [dlg, setDlg] = useState<null | { k: 'new' } | { k: 'view' | 'edit' | 'kill' | 'delete'; p: Provider }>(null)
+  const report = useReport()
+  const write = can('catalog:write')
+  const close = () => setDlg(null)
+  const cols: DCol<Provider>[] = [
+    { key: 'name', title: 'Provider', kind: 'text', render: (p) => <div><b>{p.name}</b><div><Mono muted>{p.id}</Mono></div></div> },
+    { key: 'base_url', title: 'Base URL', kind: 'text', render: (p) => <Mono muted>{p.base_url || 'server default'}</Mono> },
+    { key: 'api_key_env', title: 'API key', kind: 'text',
+      render: (p) => (p.api_key_env ? <Space><Mono>{p.api_key_env}</Mono>{p.key_set ? <Status s="active" /> : <Tag color="orange">not set</Tag>}</Space> : <Tag color="orange">none</Tag>) },
+    { key: 'models', title: 'Models', kind: 'num', align: 'right' },
+    { key: 'status', title: 'Status', kind: 'enum', options: opts(['active', 'disabled']), render: (p) => <Status s={p.status} /> },
+  ]
+  return (
+    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+      <Alert type="info" showIcon title={<>Any OpenAI-compatible API works. API keys stay in the server's environment: name the variable here, set its value in the server's <Mono>.env</Mono>. New providers must also be added to a plan's <Mono>upstreams</Mono> before its users can reach them.</>} />
+      <DataTable<Provider> path="/catalog/providers" columns={cols} reload={reload} searchPlaceholder="Provider, URL or key variable" onRow={(p) => setDlg({ k: 'view', p })}
+        toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>Add provider</Button>}
+        actions={(p) => [
+          { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
+          { key: 'edit', label: 'Edit', icon: <EditOutlined />, hidden: !write, onClick: () => setDlg({ k: 'edit', p }) },
+          { key: 'kill', label: p.status === 'disabled' ? 'Re-enable' : 'Disable all models', icon: p.status === 'disabled' ? <CheckCircleOutlined /> : <StopOutlined />,
+            danger: p.status !== 'disabled', hidden: !can('killswitch:write'), onClick: () => setDlg({ k: 'kill', p }) },
+          { key: 'delete', label: 'Delete', icon: <DeleteOutlined />, danger: true, hidden: !write, onClick: () => setDlg({ k: 'delete', p }) },
+        ]} />
+      {dlg?.k === 'view' && (
+        <ViewModal title={dlg.p.name} onClose={close}
+          footer={write && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', p: dlg.p })}>Edit</Button>}
+          items={[
+            { label: 'Provider ID', value: <Mono>{dlg.p.id}</Mono> },
+            { label: 'Base URL', value: <Mono>{dlg.p.base_url || 'server default'}</Mono> },
+            { label: 'API key variable', value: dlg.p.api_key_env ? <Space><Mono>{dlg.p.api_key_env}</Mono>{dlg.p.key_set ? <Tag color="green">set on server</Tag> : <Tag color="orange">not set</Tag>}</Space> : '—' },
+            { label: 'Models', value: dlg.p.models },
+            { label: 'Status', value: <Status s={dlg.p.status} /> },
+          ]} />
+      )}
+      {(dlg?.k === 'new' || dlg?.k === 'edit') && <ProviderForm p={dlg.k === 'edit' ? dlg.p : null} onClose={close} onDone={bump} />}
+      {dlg?.k === 'kill' && (
+        <FormModal title={(dlg.p.status === 'disabled' ? 'Re-enable ' : 'Disable ') + dlg.p.name} danger={dlg.p.status !== 'disabled'} confirm="Apply now" onClose={close}
+          note={dlg.p.status !== 'disabled' ? `Hides all ${dlg.p.models} models from this provider until re-enabled.` : undefined}
+          onSubmit={async (_, reason) => {
+            report(await apost<Mutation>(`/catalog/providers/${dlg.p.id}/status`, { reason, data: { status: dlg.p.status === 'disabled' ? 'active' : 'disabled' } }), 'Provider updated')
+            bump()
+          }} />
+      )}
+      {dlg?.k === 'delete' && (
+        <FormModal danger title={`Delete ${dlg.p.name}?`} confirm="Delete" onClose={close}
+          note="Only providers without models can be deleted. Disable one that still has models instead."
+          onSubmit={async (_, reason) => { report(await adelete<Mutation>(`/catalog/providers/${encodeURIComponent(dlg.p.id)}`, { reason }), 'Provider deleted'); bump() }} />
+      )}
+    </Space>
+  )
+}
+
+function ProviderForm({ p, onClose, onDone }: { p: Provider | null; onClose: () => void; onDone: () => void }) {
+  const report = useReport()
+  return (
+    <FormModal<{ id: string; name: string; base_url: string; api_key_env: string }> title={p ? 'Edit ' + p.name : 'Add a provider'} width={640} onClose={onClose}
+      note="The key itself never goes in the console: set the variable on the server and restart the API."
+      initialValues={{ id: p?.id ?? '', name: p?.name ?? '', base_url: p?.base_url ?? '', api_key_env: p?.api_key_env ?? '' }}
+      onSubmit={async (v, reason) => {
+        report(await aput<Mutation>(`/catalog/providers/${encodeURIComponent(p?.id ?? v.id)}`, { reason, data: { create: !p, name: v.name, base_url: (v.base_url ?? '').trim(), api_key_env: v.api_key_env ?? '' } }), 'Provider saved')
+        onDone()
+      }}>
+      <Row gutter={12}>
+        <Col span={12}>
+          <Form.Item name="id" label="Provider ID" normalize={(v: string) => v.toLowerCase().replace(/[^a-z0-9._-]/g, '')} rules={[{ required: !p }, { min: 2, max: 64 }]}>
+            <Input className="mono" disabled={!!p} placeholder="together" />
+          </Form.Item>
+        </Col>
+        <Col span={12}><Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item></Col>
+        <Col xs={24} sm={14}><Form.Item name="base_url" label="Base URL" tooltip="Blank uses the server default" rules={[{ type: 'url' }]}><Input className="mono" placeholder="https://api.together.xyz/v1" /></Form.Item></Col>
+        <Col xs={24} sm={10}>
+          <Form.Item name="api_key_env" label="API key env variable" normalize={(v: string) => v.toUpperCase().replace(/[^A-Z0-9_]/g, '')}>
+            <Input className="mono" placeholder="TOGETHER_API_KEY" />
+          </Form.Item>
+        </Col>
+      </Row>
+    </FormModal>
+  )
+}
+

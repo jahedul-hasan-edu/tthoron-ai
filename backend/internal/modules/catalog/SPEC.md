@@ -30,7 +30,7 @@ catalog/
 │   ├── rates.go               # DeriveRates, Margin (math/big, no floats)
 │   └── errors.go
 ├── app/
-│   ├── service.go             # Service: Model, Price, PriceByID, Snapshot, Plan, Product (README §5)
+│   ├── service.go             # Service: Model, Price, PriceByID, Snapshot, Plan, Product (backend/SPEC §5)
 │   ├── snapshot.go            # build / swap (atomic.Pointer) / singleflight reload / ETag
 │   ├── usecase_estimate.go    # POST /estimate
 │   └── admin.go               # AdminService: mutations behind ApprovalGate
@@ -88,7 +88,7 @@ type Snapshot struct {
 
 ## 4. Ports & contracts
 
-**Exposed** (README §5 names, plus additions):
+**Exposed** (backend/SPEC §5 names, plus additions):
 ```go
 func (s *Service) Model(ctx, id string) (Model, error)
 func (s *Service) Price(ctx, modelID string) (Price, error)          // latest EffectiveFrom ≤ clock.Now()

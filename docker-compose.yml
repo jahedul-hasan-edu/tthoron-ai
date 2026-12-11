@@ -1,0 +1,60 @@
+# Local stack in Docker: Postgres, migrations, API + admin API, web app + admin console.
+#   docker compose up -d --build
+#   App: http://localhost:1001   Admin console: http://localhost:1001/admin
+# Keys and secrets come from backend/.env (see backend/README.md); the database is the one below.
+name: tthoron-local
+
+x-api-env: &api-env
+  env_file: backend/.env
+  environment:
+    APP_ENV: local
+    DB_DSN: postgres://postgres:postgres@db:5432/tthoron?sslmode=disable
+    DB_MIGRATOR_DSN: postgres://postgres:postgres@db:5432/tthoron?sslmode=disable
+    REDIS_URL: ""
+    HTTP_ADDR: ":1000"
+    ADMIN_ADDR: ":9090"
+    PUBLIC_URL: http://localhost:1000
+    WEB_URL: http://localhost:1001
+    WEB_ORIGINS: http://localhost:1001
+    ADMIN_CONSOLE_ORIGIN: http://localhost:1001
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tthoron
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tthoron"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    image: tthoron-api:local
+    <<: *api-env
+    entrypoint: ["/migrate"]
+    command: ["up"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: tthoron-api:local
+    <<: *api-env
+    restart: unless-stopped
+    ports: ["127.0.0.1:1000:1000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: ./web
+    image: tthoron-web:local
+    restart: unless-stopped
+    ports: ["127.0.0.1:1001:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

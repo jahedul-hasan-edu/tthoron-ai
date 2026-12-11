@@ -60,7 +60,7 @@ type PartitionedTable struct{ Name string; Interval string /* month */; AheadMon
 
 ## 4. Ports & contracts
 
-Canonical (README §6):
+Canonical (backend/SPEC §6):
 
 ```go
 type TxManager interface{ WithTx(ctx context.Context, fn func(ctx context.Context) error) error }

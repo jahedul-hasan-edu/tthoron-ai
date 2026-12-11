@@ -1,4 +1,4 @@
-// Package principal carries the authenticated caller through ctx (README §5).
+// Package principal carries the authenticated caller through ctx (backend/SPEC §5).
 package principal
 
 import (

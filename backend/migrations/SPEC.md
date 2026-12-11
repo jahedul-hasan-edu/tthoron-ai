@@ -316,7 +316,7 @@ N/A.
 4. Confirm schema `app` is **not** in the Data API's exposed schemas (deploy checklist).
 
 **Seed (00014),** idempotent upserts:
-- `plans` with 00 §5 illustrative values and `entitlements` JSON keys matching `entitlement.Set` (README §5).
+- `plans` with 00 §5 illustrative values and `entitlements` JSON keys matching `entitlement.Set` (backend/SPEC §5).
 - `products` (topup_100/300/500/1000).
 - `providers` (`openai`, `anthropic`, `google`, `oss`) with `status='disabled'` until keys are configured.
 - **No models.** These are added via the admin API with prices.

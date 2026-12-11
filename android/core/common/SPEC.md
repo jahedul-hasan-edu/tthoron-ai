@@ -26,7 +26,7 @@ ai.tthoron.core.common/
   Text.kt            graphemeSafeTake(), estimateTokens(chars) helper
 ```
 
-## 3. Public API (README §5 names verbatim)
+## 3. Public API (android/SPEC §5 names verbatim)
 ```kotlin
 enum class AppDispatchers { IO, Default }
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class Dispatcher(val value: AppDispatchers)

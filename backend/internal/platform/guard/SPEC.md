@@ -49,7 +49,7 @@ const (
     PriorityPaidGen                  // runtime class
     PriorityFreeGen                  // runtime class
 )
-type Limits struct{ GenRPM, MaxConcurrent int; Class Priority } // canonical (README §5); Class ∈ {PriorityPaidGen, PriorityFreeGen}
+type Limits struct{ GenRPM, MaxConcurrent int; Class Priority } // canonical (backend/SPEC §5); Class ∈ {PriorityPaidGen, PriorityFreeGen}
 type LimitsProvider interface{ Limits(ctx context.Context, p principal.Principal) (Limits, error) } // canonical
 
 type Lease interface{ Release(); KeepAlive(ctx context.Context) } // canonical

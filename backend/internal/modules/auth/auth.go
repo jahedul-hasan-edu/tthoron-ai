@@ -85,6 +85,16 @@ type SendResp struct {
 
 var bdPhone = regexp.MustCompile(`^\+8801[3-9]\d{8}$`)
 
+// Bootstrap creates a new user's personal workspace and wallet, for users created by an admin.
+// Call it in the same transaction as the users insert.
+func (s *Service) Bootstrap(ctx context.Context, userID uuid.UUID, name string) (uuid.UUID, error) {
+	return s.boot.Bootstrap(ctx, userID, name)
+}
+
+// Normalize validates and canonicalises a sign-in contact: channel "email" (lower-cased address)
+// or "sms" (Bangladeshi mobile in E.164). Admin user management uses it too.
+func Normalize(channel, dest string) (string, error) { return normalize(channel, dest) }
+
 func normalize(channel, dest string) (string, error) {
 	dest = strings.TrimSpace(dest)
 	switch channel {

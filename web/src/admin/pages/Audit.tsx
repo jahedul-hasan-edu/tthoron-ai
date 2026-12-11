@@ -1,62 +1,54 @@
 import { useState } from 'react'
+import { DatePicker, Flex, Switch, Typography } from 'antd'
+import { EyeOutlined } from '@ant-design/icons'
+import dayjs, { type Dayjs } from 'dayjs'
 import { qs, when } from '../api'
-import { Json, More, Status, Table, useAdmin, useList } from '../ui'
+import { DataTable, type DCol } from '../DataTable'
+import { Json, Mono, PageHead, Status, ViewModal, useAdmin } from '../ui'
 
 type Row = { id: string; created_at: string; actor_type: string; actor_email: string; action: string; target_type: string; target_id: string; ip: string; meta: unknown }
 
-const day = (d: Date) => d.toISOString().slice(0, 10)
-
 export default function Audit() {
   const { me } = useAdmin()
-  const [from, setFrom] = useState(day(new Date(Date.now() - 7 * 86400e3)))
-  const [to, setTo] = useState(day(new Date()))
-  const [action, setAction] = useState('')
-  const [target, setTarget] = useState('')
+  const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(7, 'day'), dayjs()])
   const [reads, setReads] = useState(false)
   const [open, setOpen] = useState<Row | null>(null)
   const supportOnly = me.roles.every((r) => r === 'support')
-  const toEnd = new Date(to + 'T00:00:00Z')
-  toEnd.setUTCDate(toEnd.getUTCDate() + 1)
-  const list = useList<Row>('/audit' + qs({
-    from: from + 'T00:00:00Z', to: toEnd.toISOString().replace(/\.\d+Z$/, 'Z'),
-    action, target_id: target, include_reads: reads ? 1 : undefined, limit: 50,
-  }))
+  // The window is required and at most 31 days (the log is partitioned by month).
+  const path = '/audit' + qs({
+    from: range[0].startOf('day').toISOString().replace(/\.\d+Z$/, 'Z'),
+    to: range[1].add(1, 'day').startOf('day').toISOString().replace(/\.\d+Z$/, 'Z'),
+    include_reads: reads ? 1 : undefined,
+  })
+  const cols: DCol<Row>[] = [
+    { key: 'created_at', title: 'When', kind: 'time', render: (r) => when(r.created_at) },
+    { key: 'actor_email', title: 'Actor', kind: 'text', render: (r) => r.actor_email || r.actor_type },
+    { key: 'action', title: 'Action', kind: 'text', render: (r) => <Status s={r.action} /> },
+    { key: 'target_type', title: 'Target type', kind: 'text' },
+    { key: 'target_id', title: 'Target', kind: 'text', render: (r) => <Mono muted>{r.target_id.slice(0, 24)}</Mono> },
+    { key: 'ip', title: 'IP', kind: 'text', render: (r) => <Mono muted>{r.ip || '—'}</Mono> },
+  ]
   return (
-    <div className="page wide">
-      <header>
-        <h1>Audit log</h1>
-        <p className="muted small">Append-only record of every admin action{supportOnly ? '. You see your own actions.' : '.'} Ranges are limited to 31 days.</p>
-      </header>
-      <div className="row wrap">
-        <label className="small row">From <input className="input auto" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="small row">To <input className="input auto" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <input className="input auto" placeholder="Action prefix, e.g. credits" value={action} onChange={(e) => setAction(e.target.value.trim())} aria-label="Action prefix" />
-        <input className="input auto" placeholder="Target ID" value={target} onChange={(e) => setTarget(e.target.value.trim())} aria-label="Target ID" />
-        <label className="small row"><input type="checkbox" checked={reads} onChange={(e) => setReads(e.target.checked)} /> Include page views</label>
-      </div>
-      {list.error && <div className="banner err">{list.error}</div>}
-      <Table rows={list.items} rowKey={(r) => r.id} onRow={setOpen} cols={[
-        { label: 'When', cell: (r) => <span className="caption nowrap">{when(r.created_at)}</span> },
-        { label: 'Actor', cell: (r) => <span className="small">{r.actor_email || r.actor_type}</span> },
-        { label: 'Action', cell: (r) => <Status s={r.action} /> },
-        { label: 'Target', cell: (r) => <span className="caption mono">{r.target_type} {r.target_id.slice(0, 24)}</span> },
-        { label: 'IP', cell: (r) => <span className="caption mono">{r.ip}</span> },
-      ]} />
-      <More more={list.more} loading={list.loading} />
+    <>
+      <PageHead title="Audit log"
+        sub={`Append-only record of every admin action${supportOnly ? '. You see your own actions' : ''}. Entries can't be edited or deleted. Windows are limited to 31 days.`}
+        extra={<Flex gap={12} align="center" wrap>
+          <DatePicker.RangePicker value={range} allowClear={false} maxDate={dayjs()}
+            disabledDate={(d, info) => !!info.from && Math.abs(d.diff(info.from, 'day')) > 30}
+            onChange={(v) => v?.[0] && v[1] && setRange([v[0], v[1]])} />
+          <Flex gap={6} align="center"><Switch size="small" checked={reads} onChange={setReads} /><Typography.Text>Include page views</Typography.Text></Flex>
+        </Flex>} />
+      <DataTable<Row> path={path} columns={cols} searchPlaceholder="Actor, action, target or IP" onRow={setOpen}
+        actions={(r) => [{ key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setOpen(r) }]} />
       {open && (
-        <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setOpen(null)}>
-          <aside className="drawer" role="dialog" aria-modal="true" aria-label="Audit entry">
-            <div className="row"><h3>{open.action}</h3><span className="spacer" /><button className="btn ghost" onClick={() => setOpen(null)} aria-label="Close">✕</button></div>
-            <dl className="kv">
-              <dt>When</dt><dd>{when(open.created_at)}</dd>
-              <dt>Actor</dt><dd>{open.actor_email || open.actor_type}</dd>
-              <dt>Target</dt><dd className="mono small">{open.target_type} {open.target_id}</dd>
-              <dt>IP</dt><dd className="mono small">{open.ip || '—'}</dd>
-            </dl>
-            <Json v={open.meta} />
-          </aside>
-        </div>
+        <ViewModal title={open.action} onClose={() => setOpen(null)} width={720} items={[
+          { label: 'When', value: when(open.created_at) },
+          { label: 'Actor', value: open.actor_email || open.actor_type },
+          { label: 'Target', value: <Mono>{open.target_type} {open.target_id}</Mono> },
+          { label: 'IP', value: <Mono>{open.ip || '—'}</Mono> },
+          { label: 'Details', value: <Json v={open.meta} /> },
+        ]} />
       )}
-    </div>
+    </>
   )
 }

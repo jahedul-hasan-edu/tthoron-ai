@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"tthoron/backend/internal/pkg/apperr"
+	"tthoron/backend/internal/pkg/ids"
 )
 
 type reasoned struct {
@@ -65,16 +66,50 @@ func (s *Service) routes(r router) {
 	r.h(http.MethodGet, "/overview", PermOverview, s.overview)
 	r.h(http.MethodGet, "/generations", PermUsageRead, s.generations)
 	r.h(http.MethodGet, "/usage", PermUsageRead, s.usageReport)
+	r.h(http.MethodGet, "/usage/models", PermUsageRead, s.usageModels)
 
 	// Users
 	r.h(http.MethodGet, "/users", PermUsersRead, s.users)
 	r.h(http.MethodGet, "/users/:id", PermUsersRead, s.userDetail)
+	r.h(http.MethodGet, "/users/:id/sessions", PermUsersRead, s.userSessions)
 	r.h(http.MethodPost, "/users/:id/reveal", PermUsersRead, s.reveal)
 	userID := func(c *gin.Context, p *UserP) (err error) { p.UserID, err = pathUUID(c, "id"); return }
 	mutate(r, http.MethodPost, "/users/:id/suspend", "users.suspend", userID)
 	mutate(r, http.MethodPost, "/users/:id/restore", "users.restore", userID)
 	mutate(r, http.MethodPost, "/users/:id/sessions/revoke", "users.sessions_revoke", userID)
 	mutate(r, http.MethodPost, "/users/:id/risk-tier", "users.risk_tier", userID)
+
+	// User and device management (create / edit / delete; plan and balance have their own actions).
+	mutate(r, http.MethodPost, "/users", "users.create", func(_ *gin.Context, p *UserWriteP) error {
+		p.UserID = ids.New()
+		return nil
+	})
+	mutate(r, http.MethodPatch, "/users/:id", "users.update", func(c *gin.Context, p *UserWriteP) error {
+		id, err := pathUUID(c, "id")
+		p.UserID = id
+		return err
+	})
+	mutate(r, http.MethodDelete, "/users/:id", "users.delete", func(c *gin.Context, p *UserWriteP) error {
+		id, err := pathUUID(c, "id")
+		*p = UserWriteP{UserID: id}
+		return err
+	})
+	r.h(http.MethodGet, "/users/:id/devices", PermUsersRead, s.userDevices)
+	mutate(r, http.MethodPost, "/users/:id/devices", "devices.create", func(c *gin.Context, p *DeviceP) error {
+		id, err := pathUUID(c, "id")
+		p.UserID, p.ID = id, ids.New()
+		return err
+	})
+	mutate(r, http.MethodPatch, "/devices/:id", "devices.update", func(c *gin.Context, p *DeviceP) error {
+		id, err := pathUUID(c, "id")
+		p.ID, p.UserID = id, uuid.Nil
+		return err
+	})
+	mutate(r, http.MethodDelete, "/devices/:id", "devices.delete", func(c *gin.Context, p *DeviceP) error {
+		id, err := pathUUID(c, "id")
+		*p = DeviceP{ID: id}
+		return err
+	})
 
 	// Wallets & credits
 	r.h(http.MethodGet, "/workspaces/:id/ledger", PermUsersRead, s.ledger)
@@ -132,13 +167,34 @@ func (s *Service) routes(r router) {
 	mutate(r, http.MethodPut, "/catalog/providers/:id", "providers.upsert", func(c *gin.Context, p *ProviderP) error { p.ProviderID = c.Param("id"); return nil })
 	r.h(http.MethodGet, "/catalog/prompts", PermCatalogRead, s.prompts)
 	mutate(r, http.MethodPut, "/catalog/prompts/:id", "prompts.upsert", func(c *gin.Context, p *PromptP) error { p.CategoryID = c.Param("id"); return nil })
+	mutate(r, http.MethodDelete, "/catalog/prompts/:id", "prompts.delete", func(c *gin.Context, p *PromptP) error {
+		*p = PromptP{CategoryID: c.Param("id")}
+		return nil
+	})
+	mutate(r, http.MethodDelete, "/catalog/providers/:id", "providers.delete", func(c *gin.Context, p *ProviderP) error {
+		*p = ProviderP{ProviderID: c.Param("id")}
+		return nil
+	})
+	mutate(r, http.MethodDelete, "/catalog/products/:id", "products.delete", func(c *gin.Context, p *ProductP) error {
+		*p = ProductP{ProductID: c.Param("id")}
+		return nil
+	})
 
 	// Finance
 	r.h(http.MethodGet, "/finance/fx", PermFinanceRead, s.fx)
 	r.h(http.MethodGet, "/finance/infra", PermFinanceRead, s.infra)
 	r.h(http.MethodGet, "/finance/margin", PermFinanceRead, s.margin)
+	r.h(http.MethodGet, "/finance/margin/models", PermFinanceRead, s.marginModels)
 	mutate[FXP](r, http.MethodPut, "/finance/fx", "finance.fx", nil)
 	mutate[InfraP](r, http.MethodPut, "/finance/infra", "finance.infra", nil)
+	mutate(r, http.MethodDelete, "/finance/fx/:day", "finance.fx_delete", func(c *gin.Context, p *FXP) error {
+		*p = FXP{Day: c.Param("day")}
+		return nil
+	})
+	mutate(r, http.MethodDelete, "/finance/infra/:month", "finance.infra_delete", func(c *gin.Context, p *InfraP) error {
+		*p = InfraP{Month: c.Param("month")}
+		return nil
+	})
 
 	// Flags & settings
 	r.h(http.MethodGet, "/flags", PermOverview, s.flags)

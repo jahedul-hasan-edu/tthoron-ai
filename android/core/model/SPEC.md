@@ -35,7 +35,7 @@ ai.tthoron.core.model/
 - Dependencies: `kotlinx-datetime` (`Instant`, `LocalDate`), `kotlinx-collections-immutable`, `kotlinx-serialization-core` (annotations only, for route enums), and `:core:common`.
 
 ## 3. Public API
-Everything here is public. The README §5 names are used verbatim.
+Everything here is public. The android/SPEC §5 names are used verbatim.
 
 > **Contract note:** `Outcome` is declared **in this module** (`ai.tthoron.core.model.Outcome`), not in `:core:common`. The reason: `Outcome.Err` references `AppError`, and the graph is `model → common`, so declaring it in common would create a cycle. Its name and shape are unchanged.
 
@@ -294,7 +294,7 @@ enum class IntegrityAction(val wire: String) {            // wire = backend plat
 @Serializable enum class LibraryTab { Threads, Images, Files }
 ```
 
-### 4.9 AppError (README §5 members verbatim, each `: AppError` with a fixed `code`)
+### 4.9 AppError (android/SPEC §5 members verbatim, each `: AppError` with a fixed `code`)
 ```kotlin
 sealed interface AppError { val code: String
     data object Network : AppError { override val code = "client.network" }
@@ -375,4 +375,4 @@ N/A. The event types live in `:core:analytics`.
 - [ ] `StreamEventTest`: synthesized events use `id = -1`. `lane` defaults to 0. `Delta.replace` defaults to false.
 - [ ] `IntegrityActionTest`: `wire` values equal the backend strings `sign_in`, `otp_send`, `free_credit`, `payment_intent`, `refresh`.
 - [ ] Module has no Android or Compose dependency (Gradle `tthoron.jvm.library` plugin; build fails otherwise).
-- [ ] Every type listed in android/README §5 exists with the fields above (API-dump check via the `binary-compatibility-validator` plugin).
+- [ ] Every type listed in android/SPEC §5 exists with the fields above (API-dump check via the `binary-compatibility-validator` plugin).

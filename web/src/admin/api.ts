@@ -36,13 +36,18 @@ export async function aapi<T>(path: string, init: RequestInit = {}): Promise<T> 
 export const apost = <T>(path: string, body: unknown = {}) => aapi<T>(path, { method: 'POST', body: JSON.stringify(body) })
 export const aput = <T>(path: string, body: unknown) => aapi<T>(path, { method: 'PUT', body: JSON.stringify(body) })
 export const apatch = <T>(path: string, body: unknown) => aapi<T>(path, { method: 'PATCH', body: JSON.stringify(body) })
+export const adelete = <T>(path: string, body: unknown = {}) => aapi<T>(path, { method: 'DELETE', body: JSON.stringify(body) })
 
 /** Result of every mutation: done now, or queued for a second admin. */
 export type Mutation = { status: 'executed' | 'pending_approval' | 'failed' | 'rejected'; approval_id?: string; result?: unknown; error?: string }
 
 export type Me = { id: string; email: string; roles: string[]; permissions: string[]; env: string; idle_timeout_s: number }
 
-export type Page<T> = { items: T[]; next_cursor?: string }
+/** One page of a server-side table (see backend admin/listing.go). total comes with the first page only. */
+export type Page<T> = { items: T[]; next_cursor?: string; total?: number; sort?: string; order?: 'asc' | 'desc' }
+
+export type FilterOp = 'eq' | 'ne' | 'contains' | 'starts' | 'ends' | 'in' | 'nin' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'null' | 'notnull'
+export type Filter = { field: string; op: FilterOp; value?: unknown }
 
 export const qs = (o: Record<string, string | number | undefined>) => {
   const p = new URLSearchParams()

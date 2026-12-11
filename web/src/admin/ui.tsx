@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Alert, App, Card, Descriptions, Flex, Form, Input, Modal, Statistic, Tag, Typography, type FormInstance } from 'antd'
 import { ApiError } from '../api'
-import { aapi, type Me, type Mutation, type Page } from './api'
+import { aapi, type Me, type Mutation } from './api'
 
 // ── Session context ──
 export const AdminCtx = createContext<{ me: Me; can: (p: string) => boolean; signOut: () => void } | null>(null)
@@ -10,251 +11,180 @@ export function useAdmin() {
   return v
 }
 
-// ── Toasts ──
-type Toast = { id: number; text: string; kind: 'ok' | 'pending' | 'err' }
-const ToastCtx = createContext<(text: string, kind?: Toast['kind']) => void>(() => {})
-export const useToast = () => useContext(ToastCtx)
-export function ToastHost({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([])
-  const push = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
-    const id = Date.now() + Math.random()
-    setToasts((t) => [...t, { id, text, kind }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000)
-  }, [])
-  return (
-    <ToastCtx.Provider value={push}>
-      {children}
-      <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.kind}>
-            {t.text}
-          </div>
-        ))}
-      </div>
-    </ToastCtx.Provider>
-  )
-}
-
 export const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong')
 
 /** Reports a mutation result: "Done" or "Sent for approval". */
 export function useReport() {
-  const toast = useToast()
-  return (m: Mutation, done = 'Done') => {
-    if (m.status === 'pending_approval') toast('Sent for approval. A second admin must approve it.', 'pending')
-    else if (m.status === 'failed') toast('Failed: ' + (m.error ?? 'unknown error'), 'err')
-    else toast(done, 'ok')
-  }
+  const { message } = App.useApp()
+  return useCallback((m: Mutation, done = 'Done') => {
+    if (m.status === 'pending_approval') message.warning('Sent for approval. A second admin must approve it.', 5)
+    else if (m.status === 'failed') message.error('Failed: ' + (m.error ?? 'unknown error'), 6)
+    else message.success(done)
+  }, [message])
 }
 
-// ── Data hooks ──
+/** A counter to pass to <DataTable reload>; bump() refetches the current page. */
+export function useReload(): [number, () => void] {
+  const [n, setN] = useState(0)
+  return [n, useCallback(() => setN((x) => x + 1), [])]
+}
+
+// ── Data hook (non-table reads: detail records, reports) ──
 export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    if (!path) return
-    let live = true
-    setError('')
-    aapi<T>(path)
-      .then((d) => live && setData(d))
-      .catch((e) => live && setError(errText(e)))
-    return () => {
-      live = false
-    }
-  }, [path, n])
-  return { data, error, reload: () => setN((x) => x + 1) }
-}
-
-export function useList<T>(path: string | null) {
-  const [items, setItems] = useState<T[]>([])
-  const [cursor, setCursor] = useState<string | undefined>()
-  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [n, setN] = useState(0)
-  const sep = path?.includes('?') ? '&' : '?'
   useEffect(() => {
     if (!path) return
     let live = true
-    setLoading(true)
     setError('')
-    aapi<Page<T>>(path)
-      .then((p) => {
-        if (!live) return
-        setItems(p.items)
-        setCursor(p.next_cursor || undefined)
-      })
+    setLoading(true)
+    aapi<T>(path)
+      .then((d) => live && setData(d))
       .catch((e) => live && setError(errText(e)))
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
   }, [path, n])
-  const more = async () => {
-    if (!cursor || !path) return
-    setLoading(true)
-    try {
-      const p = await aapi<Page<T>>(path + sep + 'cursor=' + encodeURIComponent(cursor))
-      setItems((xs) => [...xs, ...p.items])
-      setCursor(p.next_cursor || undefined)
-    } catch (e) {
-      setError(errText(e))
-    } finally {
-      setLoading(false)
-    }
-  }
-  return { items, error, loading, more: cursor ? more : undefined, reload: () => setN((x) => x + 1) }
+  return { data, error, loading, reload: useCallback(() => setN((x) => x + 1), []) }
 }
 
-// ── Table ──
-export type Col<T> = { label: string; cell: (r: T) => ReactNode; align?: 'right'; className?: string }
-export function Table<T>({ rows, cols, onRow, empty = 'Nothing here yet.', rowKey }: {
-  rows: T[]
-  cols: Col<T>[]
-  onRow?: (r: T) => void
-  empty?: string
-  rowKey: (r: T) => string
-}) {
+// ── Page header ──
+export function PageHead({ title, sub, extra }: { title: ReactNode; sub?: ReactNode; extra?: ReactNode }) {
   return (
-    <div className="tbl-wrap">
-      <table className="tbl">
-        <thead>
-          <tr>
-            {cols.map((c) => (
-              <th key={c.label} style={{ textAlign: c.align ?? 'left' }}>
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr
-              key={rowKey(r)}
-              className={onRow ? 'click' : undefined}
-              onClick={onRow ? () => onRow(r) : undefined}
-              tabIndex={onRow ? 0 : undefined}
-              onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(r) : undefined}
-            >
-              {cols.map((c) => (
-                <td key={c.label} style={{ textAlign: c.align ?? 'left' }} className={c.className} data-label={c.label}>
-                  {c.cell(r)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length === 0 && <div className="caption pad">{empty}</div>}
-    </div>
+    <Flex justify="space-between" align="flex-start" gap={16} wrap style={{ marginBottom: 16 }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
+        {sub && <Typography.Paragraph type="secondary" style={{ margin: '4px 0 0', maxWidth: 820 }}>{sub}</Typography.Paragraph>}
+      </div>
+      {extra && <Flex gap={8} wrap>{extra}</Flex>}
+    </Flex>
   )
 }
 
-export function More({ more, loading }: { more?: () => void; loading: boolean }) {
-  if (!more) return null
-  return (
-    <button className="btn" onClick={more} disabled={loading}>
-      {loading ? 'Loading…' : 'Load more'}
-    </button>
-  )
-}
-
-// ── Dialog with mandatory reason ──
-export function ActionDialog({ title, note, confirm = 'Confirm', danger, dual, wide, children, onSubmit, onClose }: {
-  title: string
-  wide?: boolean
+// ── Modal form with a mandatory, audited reason ──
+// Every create / update / destructive action opens one of these (never a page). Children are
+// Form.Items; onSubmit gets their values plus the reason. Throwing shows the error in the modal.
+export function FormModal<V extends object = Record<string, never>>({
+  title, note, confirm = 'Save', danger, dual, width = 520, initialValues, children, onSubmit, onClose, reason = true, form: ext,
+}: {
+  title: ReactNode
   note?: ReactNode
   confirm?: string
   danger?: boolean
   dual?: boolean
+  width?: number
+  initialValues?: Partial<V>
   children?: ReactNode
-  onSubmit: (reason: string) => Promise<void>
+  onSubmit: (values: V, reason: string) => Promise<void>
   onClose: () => void
+  reason?: boolean
+  form?: FormInstance<V & { reason: string }>
 }) {
-  const [reason, setReason] = useState('')
+  const [own] = Form.useForm<V & { reason: string }>()
+  const form = ext ?? own
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
-  const go = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (reason.trim().length < 3) {
-      setError('Give a reason (it goes in the audit log).')
-      ref.current?.focus()
+  const ok = async () => {
+    let values: V & { reason: string }
+    try {
+      values = await form.validateFields()
+    } catch {
       return
     }
     setBusy(true)
     setError('')
     try {
-      await onSubmit(reason.trim())
+      const { reason: r, ...rest } = values
+      await onSubmit(rest as unknown as V, (r ?? '').trim())
       onClose()
-    } catch (err) {
-      setError(errText(err))
+    } catch (e) {
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className={'dialog card' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} onSubmit={go}>
-        <h3>{title}</h3>
-        {note && <div className="small muted">{note}</div>}
+    <Modal open title={title} width={width} onCancel={onClose} onOk={ok} mask={{ closable: false }} destroyOnHidden className="fm"
+      okText={dual ? 'Request approval' : confirm} okButtonProps={{ danger, loading: busy }}
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <Flex align="center" gap={8}>
+          {dual && <Typography.Text type="warning" style={{ fontSize: 12, marginRight: 'auto', textAlign: 'left' }}>Needs a second admin's approval.</Typography.Text>}
+          <Flex gap={8} style={{ marginLeft: 'auto' }}><CancelBtn /><OkBtn /></Flex>
+        </Flex>
+      )}>
+      <Form form={form} layout="vertical" initialValues={initialValues as never} requiredMark={mark} onFinish={ok}>
+        {note && <Alert type={danger ? 'warning' : 'info'} showIcon title={note} className="fm-note" />}
         {children}
-        <div className="field">
-          <label htmlFor="reason">Reason (required, audited)</label>
-          <textarea id="reason" ref={ref} className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus={!children} />
-        </div>
-        {dual && <div className="banner small">Needs a second admin's approval before it takes effect.</div>}
-        {error && <div className="error">{error}</div>}
-        <div className="row">
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className={'btn ' + (danger ? 'danger-solid' : 'brand')} disabled={busy}>
-            {busy ? 'Working…' : dual ? 'Request approval' : confirm}
-          </button>
-        </div>
-      </form>
-    </div>
+        {reason && (
+          <Form.Item name="reason" label="Reason (audited)"
+            rules={[{ required: true, whitespace: true, min: 3, message: 'Give a reason (it goes in the audit log).' }]}>
+            <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} maxLength={500} placeholder="Why are you doing this?" autoFocus={!children} />
+          </Form.Item>
+        )}
+        {error && <Alert type="error" showIcon title={error} className="fm-note" />}
+        <button type="submit" hidden />
+      </Form>
+    </Modal>
+  )
+}
+
+// Required fields get a small asterisk; optional ones stay clean (no "(optional)" noise in tight rows).
+const mark = (label: ReactNode, { required }: { required: boolean }) =>
+  required ? <>{label}<span className="fm-req">*</span></> : label
+
+// Small section label inside a form modal (instead of a heading with big margins).
+export function FormSection({ children }: { children: ReactNode }) {
+  return <div className="fm-sec">{children}</div>
+}
+
+// ── Read-only record modal (the ⋮ → View action) ──
+export function ViewModal({ title, items, footer, onClose, width = 640, children }: {
+  title: ReactNode
+  items: { label: ReactNode; value: ReactNode; span?: number }[]
+  footer?: ReactNode
+  onClose: () => void
+  width?: number
+  children?: ReactNode
+}) {
+  return (
+    <Modal open title={title} width={width} onCancel={onClose} footer={footer ?? null} destroyOnHidden>
+      <Descriptions bordered size="small" column={1} style={{ marginTop: 12 }}
+        items={items.map((x, i) => ({ key: i, label: x.label, children: x.value, span: x.span }))} />
+      {children}
+    </Modal>
   )
 }
 
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'warn' }) {
   return (
-    <div className={'stat card' + (tone ? ' ' + tone : '')}>
-      <div className="caption">{label}</div>
-      <div className="stat-v">{value}</div>
-      {hint && <div className="caption">{hint}</div>}
-    </div>
+    <Card size="small" style={tone ? { borderColor: '#faad14', background: 'rgba(250,173,20,.06)' } : undefined}>
+      <Statistic title={label} value={value as string} styles={{ content: { fontSize: 24 } }} />
+      {hint && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{hint}</Typography.Text>}
+    </Card>
   )
 }
 
+const tones: [string, string[]][] = [
+  ['success', ['active', 'succeeded', 'executed', 'complete', 'approved', 'enabled', 'yes']],
+  ['warning', ['pending', 'pending_approval', 'created', 'degraded', 'past_due', 'running', 'review', 'restricted', 'partially_refunded']],
+  ['error', ['failed', 'disabled', 'suspended', 'rejected', 'cancelled', 'refunded', 'expired', 'interrupted', 'deleted', 'revoked']],
+]
 export function Status({ s }: { s: string }) {
-  const tone =
-    ['active', 'succeeded', 'executed', 'complete', 'approved'].includes(s) ? 'ok'
-    : ['pending', 'pending_approval', 'created', 'degraded', 'past_due', 'running', 'review'].includes(s) ? 'warn'
-    : ['failed', 'disabled', 'suspended', 'rejected', 'cancelled', 'refunded', 'expired', 'interrupted'].includes(s) ? 'bad'
-    : ''
-  return <span className={'pill ' + tone}>{s.replace(/_/g, ' ')}</span>
-}
-
-export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (t: T) => void; tabs: [T, string][] }) {
-  return (
-    <div className="tabs" role="tablist">
-      {tabs.map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={value === k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
-          {l}
-        </button>
-      ))}
-    </div>
-  )
+  const color = tones.find(([, l]) => l.includes(s))?.[0] ?? 'default'
+  return <Tag color={color} style={{ marginInlineEnd: 0 }}>{s.replace(/_/g, ' ')}</Tag>
 }
 
 export function Json({ v }: { v: unknown }) {
-  return <pre className="json">{JSON.stringify(v, null, 2)}</pre>
+  return (
+    <pre style={{ margin: 0, maxHeight: 360, overflow: 'auto', fontSize: 12, padding: 12, borderRadius: 8, background: 'rgba(127,127,127,.08)' }}>
+      {JSON.stringify(v, null, 2)}
+    </pre>
+  )
 }
+
+export const Mono = ({ children, muted }: { children: ReactNode; muted?: boolean }) => (
+  <Typography.Text code={false} type={muted ? 'secondary' : undefined} style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>{children}</Typography.Text>
+)

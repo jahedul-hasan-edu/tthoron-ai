@@ -46,7 +46,7 @@ fun NavGraphBuilder.docPreviewScreen(navigator: AppNavigator)   // DocPreviewRou
 // result key lives in :core:navigation (NavResults.AskAboutSnippet) so :feature:thread can consume it without importing this feature
 ```
 
-**Contracts used** (canonical in README §5 / `:core:model`):
+**Contracts used** (canonical in android/SPEC §5 / `:core:model`):
 - Routes: `DocsRoute(conversationId?)` and `DocPreviewRoute(fileId, page?, snippet?)`. Hand-off target: `ThreadRoute(conversationId?, mode = Docs, fileIds, draft?)`.
 - `ClientConfig.docLimits: DocLimits(maxBytes, maxPages, perDay, allowedMimes)`.
 - `FileRef`: `status` (`Pending | Uploaded | Scanning | Processing | Ready | Rejected | Failed`), `pages`, `rejectReason`, `summary`, `sourceUri`.

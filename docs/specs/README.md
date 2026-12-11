@@ -22,8 +22,8 @@ The specs above cover the **what and why**. Each implementation folder has its o
 
 | Side | Index | Count |
 |------|-------|-------|
-| Backend | [`backend/README.md`](../../backend/README.md): module map, import DAG, cross-module Go signatures, tx and job conventions | 34 specs |
-| Android | [`android/README.md`](../../android/README.md): module map, dependency rules, shared Kotlin contracts | 33 specs |
+| Backend | [`backend/SPEC.md`](../../backend/SPEC.md): module map, import DAG, cross-module Go signatures, tx and job conventions | 34 specs |
+| Android | [`android/SPEC.md`](../../android/SPEC.md): module map, dependency rules, shared Kotlin contracts | 33 specs |
 | Contract | [`api/SPEC.md`](../../api/SPEC.md): OpenAPI and codegen | 1 spec |
 
 ## Conventions

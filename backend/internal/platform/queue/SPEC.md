@@ -10,14 +10,14 @@
 
 It also owns the `JobDef` registry, periodic-job scheduling, the transactional outbox (`InsertTx`), retry and backoff defaults, job instrumentation, and River table migrations (invoked by `cmd/migrate`).
 
-**Does NOT own:** job logic (each module's `infra/jobs.go`), and the job-kind catalogue, which lives in backend README §7 and is the source of truth.
+**Does NOT own:** job logic (each module's `infra/jobs.go`), and the job-kind catalogue, which lives in backend/SPEC §7 and is the source of truth.
 
 ## 2. Files to create
 
 ```
 queue/
 ├── client.go      # New(cfg, pool *pgxpool.Pool, sqlDB *sql.DB, reg *Registry) (*Client, error); Start/Stop
-├── registry.go    # Registry: Add(defs ...JobDef); Validate (unique kinds, known queues, README §7 parity)
+├── registry.go    # Registry: Add(defs ...JobDef); Validate (unique kinds, known queues, backend/SPEC §7 parity)
 ├── worker.go      # Worker[T](w river.Worker[T]) any — typed wrapper w/ instrumentation (recover, span, metrics, timeout)
 ├── insert.go      # (*Client).InsertTx / Insert / InsertManyTx
 ├── periodic.go    # PeriodicSpec → river.PeriodicJob (interval or cron in Asia/Dhaka)
@@ -30,7 +30,7 @@ queue/
 
 ## 3. Domain model
 
-**Canonical (README §5):**
+**Canonical (backend/SPEC §5):**
 
 ```go
 type JobDef struct{ Kind, Queue string; Worker any; Periodic *PeriodicSpec; MaxAttempts int }
@@ -53,13 +53,13 @@ const ( QueueDefault = "default"; QueueImages = "images"; QueueDocs = "docs"; Qu
 Values come from 01 §7.2. Jobs are durable, so when a queue is full the job waits.
 
 **Job args conventions:**
-- A struct with `Kind() string` returning the README §7 kind (e.g. `"file.scan"`) and JSON tags.
+- A struct with `Kind() string` returning the backend/SPEC §7 kind (e.g. `"file.scan"`) and JSON tags.
 - **IDs and small scalars only.** Total args ≤ 4 KB. Large payloads live in DB or S3.
 - Breaking changes to args require a new kind version suffix (`file.scan.v2`).
 
 ## 4. Ports & contracts
 
-`InsertTx`, `Insert`, and `InsertManyTx` are **methods on `*queue.Client`** (README §5, canonical), because BE-STD-02 forbids package-level mutable state. Modules declare the consumer interface:
+`InsertTx`, `Insert`, and `InsertManyTx` are **methods on `*queue.Client`** (backend/SPEC §5, canonical), because BE-STD-02 forbids package-level mutable state. Modules declare the consumer interface:
 
 ```go
 type Enqueuer interface {
@@ -95,7 +95,7 @@ func (c *Client) InsertManyTx(ctx context.Context, params []river.InsertManyPara
 ### 5.2 Registry and validation
 
 - Each module's `Jobs()` returns `[]JobDef`. `internal/app` calls `reg.Add(...)` for all modules, then `reg.Validate()`.
-- **`Validate` fails boot on:** duplicate kinds, unknown queues, a `Worker` not built via `queue.Worker`, or `Periodic` with both `Every` and `Cron` set (or neither). It also fails on any kind missing from, or extra to, the README §7 list, which is compared from a generated constant list.
+- **`Validate` fails boot on:** duplicate kinds, unknown queues, a `Worker` not built via `queue.Worker`, or `Periodic` with both `Every` and `Cron` set (or neither). It also fails on any kind missing from, or extra to, the backend/SPEC §7 list, which is compared from a generated constant list.
 
 ### 5.3 InsertTx (transactional outbox)
 
@@ -139,7 +139,7 @@ This keeps instrumentation independent of the River version.
 
 - `Every` → `river.PeriodicInterval(d)`. `Cron` → a cron schedule (`robfig/cron/v3` parser in the `Asia/Dhaka` location) implementing `river.PeriodicSchedule`.
 - Only River's elected leader enqueues periodic jobs, so multiple worker replicas are safe.
-- Schedules are listed in backend README §7, e.g. `holds.sweep` every 30 s, `ledger.reconcile` nightly at 03:00 Asia/Dhaka.
+- Schedules are listed in backend/SPEC §7, e.g. `holds.sweep` every 30 s, `ledger.reconcile` nightly at 03:00 Asia/Dhaka.
 
 ### 5.7 Shutdown (01 §7.8)
 
@@ -165,7 +165,7 @@ N/A. Worker `/readyz` (ops listener) reports `ready` only after `client.Start` s
 
 ## 8. Jobs
 
-This package registers no business jobs. It hosts the registry for all kinds in README §7, plus the platform jobs registered by sibling packages: `partitions.maintain` (db) and `idempotency.prune` (httpx).
+This package registers no business jobs. It hosts the registry for all kinds in backend/SPEC §7, plus the platform jobs registered by sibling packages: `partitions.maintain` (db) and `idempotency.prune` (httpx).
 
 ## 9. Concurrency & performance
 
@@ -212,7 +212,7 @@ This package registers no business jobs. It hosts the registry for all kinds in 
 
 - [ ] `InsertTx` inside `db.WithTx`: rollback means no job; commit means job visible. Outside a transaction returns an error.
 - [ ] Insert-only client works through the `database/sql` view of the shared pool. No second pool is created (pool stats assert).
-- [ ] Registry: duplicate kind, unknown queue, raw worker without the wrapper, and README §7 mismatch each fail `Validate`.
+- [ ] Registry: duplicate kind, unknown queue, raw worker without the wrapper, and backend/SPEC §7 mismatch each fail `Validate`.
 - [ ] Retry policy: delays follow `2^n` with ±20% jitter, capped at 10 min. `JobCancel` discards immediately. `JobSnooze` reschedules, and repeated snoozes never push the job to discarded. Verify this against the snooze/attempt semantics of the pinned River version.
 - [ ] Unique opts: double-enqueue of `conversation.title` for the same conversation yields one job.
 - [ ] Periodic: interval and cron (Asia/Dhaka) schedules fire on the leader only, with two worker clients in the test.

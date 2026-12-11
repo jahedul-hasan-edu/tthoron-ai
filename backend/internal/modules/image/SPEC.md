@@ -72,7 +72,7 @@ type JobArgs struct { // River args for image.generate
 
 ## 4. Ports and contracts
 
-**Consumed, canonical** (README §5):
+**Consumed, canonical** (backend/SPEC §5):
 - `gateway.Router.Image(ctx, gateway.ImageRouteRequest) (llm.ImageResult, gateway.RouteInfo, error)`
 - `credit.Reserve`, `credit.SettleTx`, `credit.Release`
 - `moderation.CheckInput`
@@ -92,7 +92,7 @@ type JobArgs struct { // River args for image.generate
 type ExternalGen interface {
     CreateExternalTx(ctx context.Context, g generation.External) error // External{ID, WorkspaceID, UserID, Kind:"image", ModelID, HoldID, ParentID?}
     FinishExternalTx(ctx context.Context, id uuid.UUID, status generation.Status, errorCode string) error
-}   // both are canonical on generation.Manager (generation SPEC §4, README §5)
+}   // both are canonical on generation.Manager (generation SPEC §4, backend/SPEC §5)
 // moderation facade addition — image output safety (canonical signature in moderation SPEC §4)
 CheckImage(ctx context.Context, subj moderation.Subject, img []byte, mime string) (moderation.Verdict, error)
 // chat implements; wired in internal/app (image never imports chat)

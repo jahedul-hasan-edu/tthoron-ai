@@ -4,7 +4,7 @@
 
 ## 1. Purpose & boundaries
 
-**Owns** small, dependency-free value types and helpers that every layer may import (README §4, L0):
+**Owns** small, dependency-free value types and helpers that every layer may import (backend/SPEC §4, L0):
 - `ids`
 - `money`
 - `credits`
@@ -187,7 +187,7 @@ type EmbedResult struct{ Vectors [][]float32; Usage Usage }
 
 ## 4. Ports & contracts
 
-The canonical README §5 definitions above are **verbatim**. These names are additions:
+The canonical backend/SPEC §5 definitions above are **verbatim**. These names are additions:
 - `ids.Time`, `cursor.Codec`, `clock.Fake`
 - `credits.Charge` / `Rates` / `Units`
 - `apperr.AuthStepUpRequired`, `apperr.PaymentFailed`, `apperr.Wrap` / `CodeOf` / `Status` / `Retryable`

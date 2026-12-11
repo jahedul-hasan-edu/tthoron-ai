@@ -55,7 +55,7 @@ type Invite struct{ ID, WorkspaceID, InvitedBy uuid.UUID; Role Role; TokenHash [
 
 ## 4. Ports & contracts
 ```go
-// Facade (README §5 canonical + additions)
+// Facade (backend/SPEC §5 canonical + additions)
 func (s *Service) Personal(ctx context.Context, userID uuid.UUID) (Workspace, error)                // canonical
 func (s *Service) Role(ctx context.Context, workspaceID, userID uuid.UUID) (Role, error)            // canonical; not member → apperr not_found
 func (s *Service) CreatePersonalTx(ctx context.Context, ownerID uuid.UUID, name string) (uuid.UUID, error) // satisfies user.PersonalWorkspaceCreator

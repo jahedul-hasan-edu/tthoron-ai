@@ -70,7 +70,7 @@ type StartRequest struct {
 }
 type LaneSpec struct{ ModelID string; Slot SlotLease }
 type CompareRequest struct{ Base StartRequest /* ModelID, Slot ignored */; Lanes []LaneSpec } // 2..3 lanes
-type Handle struct{ ID uuid.UUID; MessageID uuid.UUID; Events <-chan sse.Event }          // README §5
+type Handle struct{ ID uuid.UUID; MessageID uuid.UUID; Events <-chan sse.Event }          // backend/SPEC §5
 type ToolScope struct{ Principal principal.Principal; WorkspaceID, ConversationID, GenerationID uuid.UUID; AgentVersionID uuid.UUID; Deadline time.Time }
 type Result struct {
     GenerationID, MessageID, ConversationID uuid.UUID; Lane int; Status Status
@@ -105,7 +105,7 @@ All values use `ceil` per 00 §6.2. The result is clamped to the hold amount (ov
 
 ## 4. Ports & contracts
 
-**Exposed** (README §5, plus additions):
+**Exposed** (backend/SPEC §5, plus additions):
 ```go
 func (m *Manager) Start(ctx, r StartRequest) (Handle, error)
 func (m *Manager) StartCompare(ctx, r CompareRequest) (Handle, error)        // ADDED; Handle.ID = parent compare id
@@ -136,7 +136,7 @@ type OutputMonitor  interface{ Feed(text string) ModVerdict; Close(ctx context.C
 type Estimator      interface{ EstimateInput(modelID string, req llm.ChatRequest) int; EstimateText(modelID, text string) int }
 ```
 
-`platform/redis.StreamPublisher` / `StreamReader`, `platform/redis.Invalidator` (topic `gen.cancel`), `platform/db.TxManager`, and a consumer-side `Enqueuer` (methods of `*queue.Client`) are used as defined in README §5–§6.
+`platform/redis.StreamPublisher` / `StreamReader`, `platform/redis.Invalidator` (topic `gen.cancel`), `platform/db.TxManager`, and a consumer-side `Enqueuer` (methods of `*queue.Client`) are used as defined in backend/SPEC §5–§6.
 
 **Import note:** `generation/domain` may import only `catalog`, `usage`, and `pkg`. The `gateway` and `credit` request types are mirrored by thin adapters in `internal/app`.
 
@@ -234,7 +234,7 @@ err := tx.WithTx(ctx, func(ctx context.Context) error {
 })
 ```
 - `TxManager` retries `40001`/`40P01` 3 times.
-- On a remaining failure, retry in memory (1 s, 2 s, 4 s). Then `enq.Insert(settle.retry{Result, HoldID, PriceID})` (consumer-side `Enqueuer`, README §5). If even the enqueue fails, keep retrying in memory until drain. After that, the hold's TTL expires and the sweeper releases it, so **the user is not charged**. This is logged at error level and counted.
+- On a remaining failure, retry in memory (1 s, 2 s, 4 s). Then `enq.Insert(settle.retry{Result, HoldID, PriceID})` (consumer-side `Enqueuer`, backend/SPEC §5). If even the enqueue fails, keep retrying in memory until drain. After that, the hold's TTL expires and the sweeper releases it, so **the user is not charged**. This is logged at error level and counted.
 - **Idempotency:** `SettleTx` captures only an `active` hold (rowcount check), and `FinalizeTx` updates only when `status='streaming'`. A replay is a no-op.
 
 ### 5.7 Attach / reattach (`GET /generations/{id}/stream`)

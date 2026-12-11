@@ -1,20 +1,33 @@
-# Tthoron AI — web client (React + Vite)
+# Web (React + Vite): user app and admin console
 
-Browser client for the Tthoron API: OTP sign-in, streaming chat with model picker and cost
-estimate, wallet (top-ups from ৳5), Bronze · Silver · Gold plans, usage, settings, plus the
-operator console at `/admin` (lazy-loaded; see `backend/RUNNING.md` → Admin console).
+## Setup
+
+Requires Node.js 20+ and the backend running (see `../backend/README.md`).
 
 ```powershell
 npm install
-npm run dev        # http://localhost:1001 (proxies /v1 and /pay to the API on :1000)
-npm run build
 ```
 
-- Dev: the Vite proxy forwards `/v1` and `/pay` to `API_PROXY_TARGET` (default `http://localhost:1000`)
-  and `/admin/v1` to `ADMIN_PROXY_TARGET` (default `http://localhost:9090`).
-- Production: set `VITE_API_URL=https://api.example.com` (and `VITE_ADMIN_API_URL` for the admin
-  listener) at build time and add the web origin to the API's `WEB_ORIGINS`.
-- The admin token lives in `sessionStorage` (one tab, gone when the tab closes), separate from the
-  user session.
-- Tokens are kept in `localStorage` for this MVP; moving the refresh token to an HttpOnly cookie
-  is a follow-up before a public launch.
+## Configure
+
+`.env.local` (gitignored) points the dev server at the backend:
+
+```
+API_PROXY_TARGET=http://localhost:1000
+ADMIN_PROXY_TARGET=http://localhost:9090
+```
+
+These are the defaults, so the file is optional in local.
+
+For a production build, set `VITE_API_URL` (and `VITE_ADMIN_API_URL` if you host the console). Also add the web app's address to the backend's `WEB_ORIGINS`.
+
+## Run
+
+```powershell
+npm run dev
+```
+
+- App: `http://localhost:1001`
+- Admin console: `http://localhost:1001/admin`. Sign in with your admin email, then your authenticator app.
+
+Production build: `npm run build` (output in `dist/`).

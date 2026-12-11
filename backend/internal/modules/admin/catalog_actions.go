@@ -300,8 +300,9 @@ func (s *Service) prompts(c *gin.Context, _ *Actor) (any, error) {
 		Sort          int    `json:"sort"`
 		Conversations int    `json:"conversations"`
 	}
-	rows, err := list[row](c.Request.Context(), s.db, `SELECT p.id, p.name, p.system_prompt, p.active, p.sort,
+	return runList[row](c, s.db, listing{from: `SELECT p.id, p.name, p.system_prompt, p.active, p.sort,
 		(SELECT count(*) FROM app.conversations c WHERE c.category_id = p.id) AS conversations
-		FROM app.prompt_categories p ORDER BY p.sort, p.name`)
-	return gin.H{"items": rows}, err
+		FROM app.prompt_categories p`, idText: true, sort: "sort", asc: true, cols: []col{
+		txt("id").searchable(), txt("name").searchable(), txt("system_prompt").searchable().noSort(), boo("active"), num("sort"), num("conversations"),
+	}})
 }

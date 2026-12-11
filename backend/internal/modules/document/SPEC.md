@@ -82,7 +82,7 @@ type Retriever interface {
 func (s *Service) Summary(ctx context.Context, p principal.Principal, fileID uuid.UUID) (string, error)
 ```
 
-> **Import note.** `chat` must import `document/domain`. This adds the edge `chat → document` to README §4. It is acyclic: chat is L4 and document is L2. chat consumes `Plan` through its own `DocumentContext` port, whose signature is identical (chat SPEC §4).
+> **Import note.** `chat` must import `document/domain`. This adds the edge `chat → document` to backend/SPEC §4. It is acyclic: chat is L4 and document is L2. chat consumes `Plan` through its own `DocumentContext` port, whose signature is identical (chat SPEC §4).
 
 ### 4.2 Consumed
 - `file.Service`: `GetReady`, `GetReadyMany`, `Open`, `SetProcessedTx`, `MarkFailedTx`
@@ -92,7 +92,7 @@ func (s *Service) Summary(ctx context.Context, p principal.Principal, fileID uui
 - `entitlement.For` (`FileMaxPages`)
 - `usage.RecordTx`
 - `notification.EnqueueTx`
-- `generation.Manager.CreateExternalTx`/`FinishExternalTx` (canonical, README §5) with kind `"doc_ingest"`, so the hold has a `GenerationID`
+- `generation.Manager.CreateExternalTx`/`FinishExternalTx` (canonical, backend/SPEC §5) with kind `"doc_ingest"`, so the hold has a `GenerationID`
 - `db.TxManager`, `Enqueuer` (`InsertTx`/`Insert`, methods of `*queue.Client`)
 
 **Citations hand-off.** `Plan` returns `Passages`. chat copies them into `llm.ChatRequest.Citations` (a new additive field, never sent to the provider). generation emits one `citation` event per passage right after `meta`:

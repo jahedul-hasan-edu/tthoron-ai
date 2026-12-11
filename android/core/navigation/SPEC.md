@@ -36,7 +36,7 @@ ai.tthoron.core.navigation/
 ## 3. Public API
 
 ```kotlin
-// ── canonical routes (android/README §5, verbatim) ──
+// ── canonical routes (android/SPEC §5, verbatim) ──
 @Serializable data object OnboardingRoute;  @Serializable data object SignInRoute
 @Serializable data class OtpRoute(val challengeId: String, val destination: String); @Serializable data object ProfileSetupRoute
 @Serializable data object DeskRoute;        @Serializable data object SearchRoute

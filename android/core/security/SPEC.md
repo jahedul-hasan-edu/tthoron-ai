@@ -37,7 +37,7 @@ ai.tthoron.core.security/
 ## 3. Public API
 
 ```kotlin
-// canonical (android/README §5)
+// canonical (android/SPEC §5)
 interface TokenCipher { fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray; fun decrypt(cipher: ByteArray, aad: ByteArray): ByteArray }
 interface IntegrityTokenProvider { suspend fun token(action: IntegrityAction, requestHash: String): String? }
 interface TokenStore { suspend fun refreshToken(): String?; suspend fun save(refresh: String); suspend fun clear() }   // declared here; impl :core:datastore

@@ -2,7 +2,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
-/** Every :feature:* module. Default deps follow android/README.md §4 (modules that exist so far). */
+/** Every :feature:* module. Default deps follow android/SPEC.md §4 (modules that exist so far). */
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("tthoron.android.library.compose")

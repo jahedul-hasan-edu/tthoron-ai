@@ -39,7 +39,7 @@ gateway/
 │   ├── ports.go                  # Provider, ProviderFactory, KeyPool, SpendCounter, HeaderObserver
 │   └── errors.go                 # ProviderError + ErrKind classification
 ├── app/
-│   ├── router.go                 # Router.Stream / Image / Embed (README §5)
+│   ├── router.go                 # Router.Stream / Image / Embed (backend/SPEC §5)
 │   ├── retrystream.go            # wraps llm.ChatStream: transparent retry before first token, idle watchdog
 │   ├── fallback.go               # eligibility + chain walk
 │   ├── slots.go                  # semaphore.Weighted per (provider, model), priority wait budgets
@@ -106,7 +106,7 @@ type HeaderObserver interface{ Observe(keyID string, h RateHeaders) }   // learn
 type SpendCounter interface{ Add(ctx context.Context, provider string, usdMicros int64) error; Today(ctx context.Context) (map[string]int64, error) }
 ```
 
-- **Exposed:** `Router.Stream / Image / Embed` (README §5), and `catalog.TokenEstimator` (`EstimateText`, `EstimateImage`). Also `EstimateInput(modelID string, req llm.ChatRequest) int`, used by `generation` for hold sizing.
+- **Exposed:** `Router.Stream / Image / Embed` (backend/SPEC §5), and `catalog.TokenEstimator` (`EstimateText`, `EstimateImage`). Also `EstimateInput(modelID string, req llm.ChatRequest) int`, used by `generation` for hold sizing.
 - **Consumed:** `catalog.Service` (`Model`, `Price` for cost), `platform/redis.Invalidator` (topics `catalog`, `spendguard`), and the platform secret loader for keys.
 - **Content parts:** adapters read `llm.Part.URL` / `Part.Data` for images and files. The `ContextBuilder` fills these in (see the chat spec). If a provider cannot fetch URLs, the adapter downloads the bytes itself (≤ 10 MB, 5 s timeout) and inlines them as base64.
 

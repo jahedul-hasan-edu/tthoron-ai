@@ -76,7 +76,7 @@ type StepUpScope string // "account.delete" | "phone.change" | "byok"
 
 ## 4. Ports & contracts
 ```go
-// Facade (README §5 + additions)
+// Facade (backend/SPEC §5 + additions)
 func (s *Service) VerifyAccess(ctx context.Context, raw string) (principal.Principal, error)               // canonical
 func (s *Service) ConsumeStepUp(ctx context.Context, p principal.Principal, token string, scope StepUpScope) error // single-use
 func (s *Service) RevokeAllTx(ctx context.Context, userID uuid.UUID, reason string) error                   // used by user (delete), admin

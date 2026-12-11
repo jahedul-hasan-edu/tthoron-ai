@@ -89,7 +89,7 @@ draft ─publish─▶ published ─publish─▶ published (vN+1)
 
 ## 4. Ports and contracts
 
-**Implements, canonical** (README §5):
+**Implements, canonical** (backend/SPEC §5):
 ```go
 // generation/domain.ToolRuntime
 func (r *Runtime) Specs(ctx context.Context, agentVersionID uuid.UUID) ([]llm.ToolSpec, error)

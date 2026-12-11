@@ -103,7 +103,7 @@ func Split(grants []Grant /* pre-sorted */, amount credits.MC) (takes []Take, un
 
 ## 4. Ports & contracts
 
-**Canonical** (backend README §5, unchanged):
+**Canonical** (backend/SPEC §5, unchanged):
 
 ```go
 func (s *Service) Reserve(ctx context.Context, r ReserveRequest) (Hold, error)       // joins ambient tx if present, else own tx

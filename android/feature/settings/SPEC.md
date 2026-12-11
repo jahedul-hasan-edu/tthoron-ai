@@ -34,7 +34,7 @@ ai.tthoron.feature.settings/
 └── locale/AppLocales.kt                      # AppCompatDelegate.setApplicationLocales wrapper
 ```
 
-**External dependencies:** `androidx.appcompat` (per-app locales; `:app` declares the `autoStoreLocales` service), Play In-App Updates (`app-update-ktx`), plus `:core:security` and `:core:notifications` (README §4 exceptions).
+**External dependencies:** `androidx.appcompat` (per-app locales; `:app` declares the `autoStoreLocales` service), Play In-App Updates (`app-update-ktx`), plus `:core:security` and `:core:notifications` (android/SPEC §4 exceptions).
 
 ## 3. Public API
 

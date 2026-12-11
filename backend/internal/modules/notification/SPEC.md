@@ -66,7 +66,7 @@ type Notification struct {
 
 ## 4. Ports & contracts
 ```go
-// Facade (README §5 canonical + additions)
+// Facade (backend/SPEC §5 canonical + additions)
 func (s *Service) EnqueueTx(ctx context.Context, n Notification) error                         // canonical; inside db.WithTx
 func (s *Service) Inbox(ctx context.Context, p principal.Principal, cursor string, limit int) ([]Notification, string, error) // Phase 2
 func (s *Service) MarkRead(ctx context.Context, p principal.Principal, ids []uuid.UUID, all bool) error                      // Phase 2

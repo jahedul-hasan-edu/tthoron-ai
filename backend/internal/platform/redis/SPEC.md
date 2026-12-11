@@ -60,7 +60,7 @@ The format is `<area>:<kind>:<id…>`. Keys stay short to save memory. **No hash
 
 ## 4. Ports & contracts
 
-**Canonical (README §5):**
+**Canonical (backend/SPEC §5):**
 
 ```go
 type StreamPublisher interface{ Append(ctx context.Context, key string, evs []sse.Event) error; Expire(ctx context.Context, key string, ttl time.Duration) error }

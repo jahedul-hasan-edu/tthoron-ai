@@ -37,7 +37,7 @@ fun NavGraphBuilder.libraryScreen(navigator: AppNavigator)          // LibraryRo
     onOpenImage: (String) -> Unit, onOpenFile: (String) -> Unit, modifier: Modifier = Modifier)
 ```
 
-**Contracts used** (canonical; core/domain §3 and README §5):
+**Contracts used** (canonical; core/domain §3 and android/SPEC §5):
 
 ```kotlin
 ConversationRepository.setArchived(id, archived)              // extension

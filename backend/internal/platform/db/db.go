@@ -83,7 +83,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*DB, error)
 
 func (d *DB) Close() { d.Pool.Close() }
 
-// ── TxManager (README §6) ─────────────────────────────────────────────────
+// ── TxManager (backend/SPEC §6) ─────────────────────────────────────────────────
 
 type txKey struct{}
 

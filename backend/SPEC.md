@@ -347,7 +347,7 @@ func (r *Router) Handle(spec RouteSpec, h gin.HandlerFunc)
 1. Purpose & boundaries          — owns / does NOT own
 2. Files to create               — tree with one-line purpose per file
 3. Domain model                  — types, invariants, state machines
-4. Ports & contracts             — interfaces defined/consumed (must match README §5)
+4. Ports & contracts             — interfaces defined/consumed (must match backend/SPEC §5)
 5. Use-cases                     — per use-case: input → steps → output → errors (apperr codes)
 6. Transport                     — RouteSpec table, DTOs, validation rules
 7. Persistence                   — tables owned, key queries (SQL), indexes, tx boundaries

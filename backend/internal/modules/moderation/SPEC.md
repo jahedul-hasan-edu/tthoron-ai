@@ -28,7 +28,7 @@ moderation/
 │   ├── policy.go         # thresholds per category & input kind, strike ladder, ModeFor rules
 │   └── errors.go
 ├── app/
-│   ├── service.go        # CheckInput, ModeFor, OutputMonitor, CheckImage, Restriction (README §5 + additions)
+│   ├── service.go        # CheckInput, ModeFor, OutputMonitor, CheckImage, Restriction (backend/SPEC §5 + additions)
 │   ├── localfilter.go    # normalizer + Aho-Corasick matcher
 │   ├── monitor.go        # streaming OutputMonitor
 │   ├── strikes.go        # ladder state machine
@@ -70,7 +70,7 @@ type Restriction struct{ Level uint8 /* 0 none, 1 = 24h, 2 = 7d, 3 = suspended *
 
 ## 4. Ports & contracts
 
-**Exposed** (README §5, plus additions):
+**Exposed** (backend/SPEC §5, plus additions):
 ```go
 func (s *Service) CheckInput(ctx, subj Subject, in Input) (Verdict, error)
 func (s *Service) OutputMonitor(subj Subject, modelID string) Monitor              // nil if model Caps.SelfModerated

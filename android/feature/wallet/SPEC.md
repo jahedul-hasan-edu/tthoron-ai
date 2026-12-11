@@ -52,7 +52,7 @@ fun NavGraphBuilder.paymentResultScreen(navigator: AppNavigator)   // PaymentRes
 **Contract additions:**
 
 ```kotlin
-interface BillingRepository {                                       // + README §5
+interface BillingRepository {                                       // + android/SPEC §5
     fun pendingIntents(): Flow<List<PaymentIntent>>                 // intents created on this device not yet terminal (Room)
     suspend fun invoicePdfUrl(invoiceId: String): Outcome<String>   // fresh signed URL (short TTL)
     suspend fun verifyPlayPurchase(productId: String, purchaseToken: String): Outcome<PaymentIntent> // D-01 branch → POST /v1/billing/play/verify

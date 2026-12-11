@@ -1,5 +1,6 @@
 # Running the backend (Core MVP)
 
+
 Go API (Gin + pgx/GORM) for the Core MVP slice: OTP sign-in, catalog (Bronze · Silver · Gold),
 credit wallet (holds → settle → ledger), BDT top-ups (৳5 minimum) and subscriptions via a test
 gateway, streaming chat (SSE) with health guardrails, and usage summaries.
@@ -119,4 +120,4 @@ when many instances would exhaust `max_connections`. Behind a pooler, `statement
 | Not yet | Images, video, documents, agents, Weave, moderation queue, River jobs, Redis Streams fan-out (in-process hub today), OpenAPI codegen |
 
 Code layout is simplified to one package per module (`internal/modules/<m>`) instead of the
-`domain/app/infra/transport` split in README §3; the cross-module ports follow README §4–5.
+`domain/app/infra/transport` split in backend/SPEC §3; the cross-module ports follow backend/SPEC §4–5.

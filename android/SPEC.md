@@ -269,7 +269,7 @@ fun Modifier.obscuredTouchGuard(): Modifier                                     
 
 1. Purpose & scope               — owns / does NOT own
 2. Package & file layout         — tree with one-line purpose per file
-3. Public API                    — what other modules may use (must match README §5)
+3. Public API                    — what other modules may use (must match android/SPEC §5)
 4. State model                   — UiState / Intent / Effect (features) or data/types (core)
 5. UI composition                — screens, K* components used, layout notes (wireframe-agnostic), 60-30-10 roles
 6. Interactions & states         — gestures + a11y alternatives; loading/empty/error/offline + special states

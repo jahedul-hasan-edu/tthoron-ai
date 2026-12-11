@@ -63,34 +63,13 @@ func (s *Service) auditSearch(c *gin.Context, a *Actor) (any, error) {
 	}
 	if v := c.Query("action"); v != "" {
 		q += ` AND l.action LIKE ?`
-		args = append(args, v+"%")
-	}
-	if v := c.Query("target_type"); v != "" {
-		q += ` AND l.target_type = ?`
-		args = append(args, v)
-	}
-	if v := c.Query("target_id"); v != "" {
-		q += ` AND l.target_id = ?`
-		args = append(args, v)
+		args = append(args, likeEscape(v)+"%")
 	}
 	if !c.GetBool("audit.include_reads") && c.Query("include_reads") != "1" {
 		q += ` AND l.action NOT LIKE '%.read'`
 	}
-	if t, id, ok := decCursor(c.Query("cursor")); ok {
-		q += ` AND (l.created_at, l.id) < (?, ?)`
-		args = append(args, t, id)
-	}
-	lim := limitOf(c)
-	q += ` ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
-	args = append(args, lim)
-	rows, err := list[auditRow](c.Request.Context(), s.db, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	var next string
-	if len(rows) == lim {
-		last := rows[len(rows)-1]
-		next = encCursor(last.CreatedAt, last.ID.String())
-	}
-	return gin.H{"items": rows, "next_cursor": next}, nil
+	return runList[auditRow](c, s.db, listing{from: q, args: args, sort: "created_at", cols: []col{
+		tim("created_at"), txt("actor_type"), txt("actor_email").searchable(), txt("action").searchable(),
+		txt("target_type"), txt("target_id").searchable(), txt("ip").searchable(),
+	}})
 }

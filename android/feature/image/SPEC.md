@@ -47,15 +47,15 @@ ai.tthoron.feature.image/
 
 ```kotlin
 fun NavGraphBuilder.imageStudioScreen(navigator: AppNavigator)   // destination for ImageStudioRoute
-fun NavGraphBuilder.imageViewerScreen(navigator: AppNavigator)   // destination for ImageViewerRoute (README §5)
+fun NavGraphBuilder.imageViewerScreen(navigator: AppNavigator)   // destination for ImageViewerRoute (android/SPEC §5)
 ```
 
-**Contracts used** (canonical, in `:core:navigation` / `:core:domain` / README §5):
+**Contracts used** (canonical, in `:core:navigation` / `:core:domain` / android/SPEC §5):
 
 ```kotlin
 @Serializable data class ImageStudioRoute(val conversationId: String? = null, val prompt: String? = null, val sourceImageId: String? = null)
 
-interface ImageRepository {                                    // README §5 + core/domain §3 extensions
+interface ImageRepository {                                    // android/SPEC §5 + core/domain §3 extensions
     fun job(generationId: String): Flow<ImageJobState>         // reattach to a running/finished job (process death, push open)
     fun conversationImages(id: ConversationId): Flow<List<ImageAsset>>   // studio history + viewer pager
     suspend fun freshUrl(imageId: String, variant: ImageVariant): Outcome<String> // re-sign expired URL (TTL 15 min)

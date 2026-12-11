@@ -3,7 +3,7 @@
 
 ## 1. Purpose & scope
 - **Owns:**
-  - All repository **interfaces** (android/README §5, verbatim).
+  - All repository **interfaces** (android/SPEC §5, verbatim).
   - Cross-feature **use-cases**.
   - `CostEstimator` (implemented here: pure, deterministic).
   - Domain services that are interfaces only: `NetworkMonitor`, `LocalDataWiper`, `WipeHook`, `UndoableDeleter`.
@@ -25,25 +25,25 @@ ai.tthoron.core.domain/
 ```
 
 ## 3. Public API
-The repository interfaces are **exactly** android/README §5. These are additive extensions, allowed under the README rules. They are the **consolidated set** every feature spec relies on, and are mirrored in README §5:
+The repository interfaces are **exactly** android/SPEC §5. These are additive extensions, allowed under the android/SPEC rules. They are the **consolidated set** every feature spec relies on, and are mirrored in android/SPEC §5:
 ```kotlin
-interface AuthRepository { /* README */ suspend fun requestStepUp(): Outcome<OtpChallenge>     // POST /v1/auth/step-up/send
+interface AuthRepository { /* android/SPEC */ suspend fun requestStepUp(): Outcome<OtpChallenge>     // POST /v1/auth/step-up/send
     suspend fun verifyStepUp(challengeId: String, code: String): Outcome<String> }               // POST /v1/auth/step-up/verify → step-up token;
                                                                                                   // :core:data sends it as X-Step-Up-Token on the next sensitive call
-interface MessageRepository { /* README */ fun activeGeneration(id: ConversationId): Flow<ActiveGeneration?>  // process-death resume
+interface MessageRepository { /* android/SPEC */ fun activeGeneration(id: ConversationId): Flow<ActiveGeneration?>  // process-death resume
     suspend fun retryPending(localId: String): Outcome<Unit>; suspend fun discardPending(localId: String) }
-interface ConversationRepository { /* README */ suspend fun setArchived(id: ConversationId, archived: Boolean): Outcome<Unit>
+interface ConversationRepository { /* android/SPEC */ suspend fun setArchived(id: ConversationId, archived: Boolean): Outcome<Unit>
     fun searchLocal(text: String): Flow<List<ConversationSummary>> }                              // FTS over cache
-interface FileRepository { /* README */ fun paged(query: FileQuery): Flow<PagingData<FileRef>> }
-interface ImageRepository { /* README */ fun job(generationId: String): Flow<ImageJobState>
+interface FileRepository { /* android/SPEC */ fun paged(query: FileQuery): Flow<PagingData<FileRef>> }
+interface ImageRepository { /* android/SPEC */ fun job(generationId: String): Flow<ImageJobState>
     fun conversationImages(id: ConversationId): Flow<List<ImageAsset>>
     suspend fun freshUrl(imageId: String, variant: ImageVariant /* Thumb|Display|Full */): Outcome<String> }  // re-sign expired URLs
-interface AgentRepository { /* README */ suspend fun setPinned(id: String, pinned: Boolean): Outcome<Unit>
+interface AgentRepository { /* android/SPEC */ suspend fun setPinned(id: String, pinned: Boolean): Outcome<Unit>
     suspend fun createTestSession(id: String): Outcome<ConversationId> }                          // POST /v1/agents/{id}/preview; hidden from Library
-interface BillingRepository { /* README */ fun pendingIntents(): Flow<List<PaymentIntent>>
+interface BillingRepository { /* android/SPEC */ fun pendingIntents(): Flow<List<PaymentIntent>>
     suspend fun invoicePdfUrl(invoiceId: String): Outcome<String>
     suspend fun verifyPlayPurchase(productId: String, purchaseToken: String): Outcome<PaymentIntent> }  // D-01 only
-interface ConfigRepository { /* README */ fun isGatewayAvailable(g: PaymentGateway): Boolean }
+interface ConfigRepository { /* android/SPEC */ fun isGatewayAvailable(g: PaymentGateway): Boolean }
 interface WorkspaceRepository {                                                                   // Phase 3 (BE-301)
     val active: StateFlow<Workspace?>                                  // personal by default
     fun workspaces(): Flow<List<Workspace>>
@@ -65,11 +65,11 @@ interface UndoableDeleter {                                     // implemented i
     fun schedule(action: UndoAction, ids: List<String>, windowMs: Long = 5_000): UndoHandle }
 enum class UndoAction { DeleteConversations, ArchiveConversations, DeleteImages, DeleteFiles, DeleteAgents }
 interface UndoHandle { fun undo(): Boolean /* false if already committed */; val committed: Flow<Outcome<Unit>> }
-interface CostEstimator { fun estimate(input: EstimateInput, model: ModelInfo, wallet: Wallet): CostEstimate }   // README §5
+interface CostEstimator { fun estimate(input: EstimateInput, model: ModelInfo, wallet: Wallet): CostEstimate }   // android/SPEC §5
 data class ActiveGeneration(val generationId: String, val lastEventId: Long, val messageId: String)
 enum class ImageVariant { Thumb, Display, Full }
 ```
-- `UsageRepository.summary(range: UsageRange): Flow<UsageSummary>` (README §5). `:core:data` calls `/usage/summary` with `group_by=day` and `group_by=model` in parallel and merges them.
+- `UsageRepository.summary(range: UsageRange): Flow<UsageSummary>` (android/SPEC §5). `:core:data` calls `/usage/summary` with `group_by=day` and `group_by=model` in parallel and merges them.
 
 ### 3.1 Use-cases (one public `operator fun invoke`, constructor `@Inject`)
 
@@ -149,7 +149,7 @@ N/A. No strings live here. Errors are `AppError` values, mapped to UX in `:core:
 - `SignOutUseCase` always wipes local data, including when offline (APP-SEC-16).
 
 ## 11. Analytics
-Use-cases never track events; ViewModels do (02 §21). `:core:domain` must not depend on `:core:analytics` (README §4). For example, `checkout_pending` is emitted by the wallet ViewModel when `PollPaymentUseCase` completes with `Pending`.
+Use-cases never track events; ViewModels do (02 §21). `:core:domain` must not depend on `:core:analytics` (android/SPEC §4). For example, `checkout_pending` is emitted by the wallet ViewModel when `PollPaymentUseCase` completes with `Pending`.
 
 ## 12. Tests & acceptance checklist
 - [ ] `DefaultCostEstimatorTest`: Lite/Standard/Frontier rates, lanes = 3, image ×4 HD, 120-page doc. Ceil rounding, thresholds 25%, `ExceedsBalance` only when `min > available`, and suppression by `dismissedCostConfirms`.

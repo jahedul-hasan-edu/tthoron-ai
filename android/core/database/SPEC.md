@@ -25,7 +25,7 @@ schemas/                      exported JSON per version (committed)
 ```
 
 ## 3. Public API
-- DAOs and entities are exposed to `:core:data` only. Feature modules cannot depend on this module (README §4).
+- DAOs and entities are exposed to `:core:data` only. Feature modules cannot depend on this module (android/SPEC §4).
 - `TthoronDatabase.clearAllTables()` is called through a `DatabaseWipeHook : WipeHook` (`:core:data` binds it into the set).
 
 ## 4. State model (schema)

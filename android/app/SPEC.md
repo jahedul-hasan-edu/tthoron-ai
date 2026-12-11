@@ -104,7 +104,7 @@ sealed interface MainEffect { data object LaunchImmediateUpdate : MainEffect }
   - `gate is System` → `SystemGate` (force update, maintenance, restricted). These screens are owned by `:feature:settings` and reached via `SystemRoute(kind)`. `AppNavHost` starts at it with `popUpToRoot`.
   - Otherwise `AppScaffold` + `AppNavHost` with two nested graphs: `AuthGraph` (Onboarding, SignIn, Otp, ProfileSetup) and `MainGraph` (everything else). Start destination: `when(gate) { Onboarding → OnboardingRoute; SignedOut → SignInRoute; else → DeskRoute }`.
   - `Ready(limited = true)` overlays a `KBanner` (limited mode) through `LocalBannerHost`.
-- **`AppNavHost`** registers each feature through its `NavGraphBuilder.<name>Screen(navigator)` extension (README §3). `LensRoute` is a `dialog<LensRoute>` destination with `DialogProperties(usePlatformDefaultWidth = false)`, which the lens feature renders with `KSheetSurface`.
+- **`AppNavHost`** registers each feature through its `NavGraphBuilder.<name>Screen(navigator)` extension (android/SPEC §3). `LensRoute` is a `dialog<LensRoute>` destination with `DialogProperties(usePlatformDefaultWidth = false)`, which the lens feature renders with `KSheetSurface`.
 - **`AppScaffold`:**
   - `NavigationSuiteScaffold`: bottom bar (`KNavBar`) on compact width, rail (`KNavRail`) on medium and expanded.
   - Destinations: Desk, Library, Agents, You.

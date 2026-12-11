@@ -114,7 +114,7 @@ type Purger interface{ Name() string; Purge(ctx context.Context, userID, workspa
    - `status='deleted'`, `deletion_requested_at=now`, `purge_after=now+USER_PURGE_WINDOW`.
    - `SessionRevoker.RevokeAllTx`.
    - `SubscriptionCanceller.CancelForDeletionTx` (cancel at period end, no auto-renew).
-   - `enq.InsertTx(account.delete{user_id}, ScheduledAt=purge_after)` (consumer-side `Enqueuer`, README §5).
+   - `enq.InsertTx(account.delete{user_id}, ScheduledAt=purge_after)` (consumer-side `Enqueuer`, backend/SPEC §5).
    - Audit.
 4. Respond 202 `{purge_after}`.
 

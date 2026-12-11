@@ -4,7 +4,7 @@
 ## 1. Purpose & scope
 - **Owns:**
   - Proto DataStore files for user settings, device identity, and consent.
-  - The `TokenStore` implementation: the refresh token encrypted through `TokenCipher` (README §5).
+  - The `TokenStore` implementation: the refresh token encrypted through `TokenCipher` (android/SPEC §5).
   - The backup-exclusion list for these files.
 - **Does NOT own:**
   - The access token (in memory only, `AccessTokenHolder` in `:core:network`).
@@ -31,7 +31,7 @@ class SettingsDataSource @Inject constructor(...) { val settings: Flow<UserSetti
 class DeviceDataSource @Inject constructor(...) { suspend fun installId(): String /* UuidV7, generated once */; suspend fun setPushToken(t: String); val pushTokenSynced: Flow<Boolean>; suspend fun markPushSynced() }
 class ConsentDataSource @Inject constructor(...) { val analytics: Flow<ConsentState>; suspend fun set(state: ConsentState, policyVersion: Int) }
 enum class ConsentState { Unknown, Granted, Denied }
-class EncryptedTokenStore @Inject constructor(cipher: TokenCipher, device: DeviceDataSource, ...) : TokenStore   // README §5
+class EncryptedTokenStore @Inject constructor(cipher: TokenCipher, device: DeviceDataSource, ...) : TokenStore   // android/SPEC §5
 ```
 - `SettingsRepository` (`:core:data`) wraps `SettingsDataSource`.
 - `X-Device-Id` is read from `DeviceDataSource.installId()` by `:core:network` through `:core:data` wiring.
