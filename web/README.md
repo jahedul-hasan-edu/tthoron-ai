@@ -10,16 +10,19 @@ npm install
 
 ## Configure
 
-`.env.local` (gitignored) points the dev server at the backend:
+`web/.env` (gitignored) is this app's own env file, separate from the backend's and the mobile app's. It holds one variable, `APP_CONFIG`, a JSON object:
+
+```powershell
+Copy-Item .env.example .env
+```
 
 ```
-API_PROXY_TARGET=http://localhost:1000
-ADMIN_PROXY_TARGET=http://localhost:9090
+APP_CONFIG='{ "api_proxy_target": "http://localhost:1000", "admin_proxy_target": "http://localhost:9090", "api_url": "", "admin_api_url": "" }'
 ```
 
-These are the defaults, so the file is optional in local.
+The proxy targets shown are the defaults, so the file is optional in local.
 
-For a production build, set `VITE_API_URL` (and `VITE_ADMIN_API_URL` if you host the console). Also add the web app's address to the backend's `WEB_ORIGINS`.
+For a production build, set `api_url` (and `admin_api_url` if you host the console); the Docker build takes `VITE_API_URL` / `VITE_ADMIN_API_URL` build args instead, which win. Also add the web app's address to the backend's `app.web_origins`.
 
 ## Run
 

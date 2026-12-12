@@ -9,7 +9,7 @@ gateway, streaming chat (SSE) with health guardrails, and usage summaries.
 
 ```powershell
 cd backend
-go run ./cmd/keygen            # paste the four lines into .env (see .env keys below)
+go run ./cmd/keygen            # paste the values into APP_CONFIG in backend/.env (see fields below)
 go run ./cmd/migrate up        # schema + seed (plans, models, prices, top-up packs)
 go run ./cmd/api               # API on :1000, admin API on :9090
 ```
@@ -25,33 +25,42 @@ Local Postgres used in development is a portable PostgreSQL 17 in `backend/.tool
 With a working Docker (Linux containers), `docker compose -f docker-compose.dev.yml up -d` gives
 Postgres on 5433 and Redis on 6380 instead.
 
-## `.env` keys
+## `APP_CONFIG` fields
 
-| Key | Required | Notes |
+All settings live in **one** variable, `APP_CONFIG`, a JSON object in `backend/.env` (copy
+`backend/.env.example`). The API, admin API, `cmd/migrate` and `cmd/admin` read it; run them from
+`backend/`. The web app (`web/.env`) and the mobile app (`android/.env`) have their own files, each
+also one `APP_CONFIG` variable, so the three are configured and deployed independently. Unknown
+fields are refused at startup. A plain process variable with the field's old UPPER_CASE name (`DB_DSN`, `HTTP_ADDR`, …; the `env`
+tag in `internal/config/config.go`) wins over `APP_CONFIG`; docker compose uses that for
+per-container overrides.
+
+| Field | Required | Notes |
 |-----|----------|-------|
-| `APP_ENV` | yes | `local` enables dev OTP codes in responses and the fake payment gateway |
-| `DB_DSN` | yes | Any PostgreSQL ≥ 14 URL |
-| `DB_POOLER_MODE` | no | `none` \| `session` \| `transaction`. Inferred: port 6543 → `transaction`, else `none` |
-| `DB_MIGRATOR_DSN` | no | Migrations connection; defaults to `DB_DSN` |
-| `REDIS_URL` | no | Optional. Empty → ephemeral state lives in Postgres (migration 0006) |
-| `STATE_STORE` | no | `postgres` (default) \| `memory` (local/dev only, single instance) when `REDIS_URL` is empty |
-| `JWT_ED25519_SEED`, `OTP_PEPPER` | yes | From `go run ./cmd/keygen` |
-| `ADMIN_JWT_ED25519_SEED`, `ADMIN_TOTP_KEY` | yes | From `go run ./cmd/keygen`. Separate admin key ring; `ADMIN_TOTP_KEY` encrypts authenticator secrets, so rotating it forces every admin to re-enrol |
-| `ADMIN_ADDR` | no | Admin API listener, default `:9090`. Never expose it publicly |
-| `ADMIN_ALLOWED_CIDRS` | prod | Comma-separated networks allowed to reach the admin API (VPN / office). Required outside local/dev |
-| `ADMIN_CONSOLE_ORIGIN` | no | Origins allowed to call the admin API from a browser (CORS). Defaults to `WEB_ORIGINS` |
-| `TRUSTED_PROXIES` | prod, behind a proxy | Comma-separated IPs/CIDRs of your load balancer. Only they may set `X-Forwarded-For`; empty means the TCP peer address is the client IP (rate limits, admin allowlist and IP pinning rely on it) |
-| `ADMIN_DUAL_CREDITS_MC`, `ADMIN_DUAL_DAILY_CREDITS_MC`, `ADMIN_DUAL_REFUND_POISHA` | no | Dual-control thresholds: 1,000 credits per adjustment, 5,000 credits per admin per 24 h, ৳1,000 per refund |
-| `RESEND_API_KEY`, `MAIL_FROM` | prod | Sign-in codes by email via Resend. Optional in local (codes also come back as `dev_code`); set both to send real email |
-| `SMSNETBD_API_KEY`, `SMSNETBD_SENDER_ID` | no | SMS codes via sms.net.bd. Empty → SMS off outside local. Set in local → real SMS are sent too |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_LANG` | no | WhatsApp codes via the Cloud API (approved authentication template). All three or none |
-| `OTP_PHONE_DAILY_LIMIT` | no | Max SMS + WhatsApp codes per 24 h, all users. Default 1000 |
-| `OPENROUTER_API_KEY`, `HF_TOKEN` | no | Empty → that upstream is served by the fake provider (`provider: "fake"`) |
-| `WEB_ORIGINS`, `WEB_URL`, `PUBLIC_URL` | no | CORS allowlist, checkout return URL, API public URL |
+| `app.env` | yes | `local` enables dev OTP codes in responses and the fake payment gateway |
+| `app.http_addr`, `admin.addr` | no | API listener (`:1000`) and admin API listener (`:9090`). Never expose the admin one publicly |
+| `app.public_url`, `app.web_url`, `app.web_origins` | no | API public URL (Caddy's HTTPS domain on Lightsail), checkout return URL, CORS allowlist (array) |
+| `app.trusted_proxies` | prod, behind a proxy | Array of IPs/CIDRs of your load balancer. Only they may set `X-Forwarded-For`; empty means the TCP peer address is the client IP (rate limits, admin allowlist and IP pinning rely on it) |
+| `db.dsn` | yes | Any PostgreSQL ≥ 14 URL |
+| `db.pooler_mode` | no | `none` \| `session` \| `transaction`. Empty = inferred: port 6543 → `transaction`, else `none` |
+| `db.migrator_dsn` | no | Migrations connection; defaults to `db.dsn` |
+| `db.max_conns` | no | Pool size, default 6 |
+| `state.redis_url` | no | Optional. Empty → ephemeral state lives in Postgres (migration 0006) |
+| `state.store` | no | `postgres` (default) \| `memory` (local/dev only, single instance) when `redis_url` is empty |
+| `auth.jwt_ed25519_seed`, `auth.otp_pepper` | yes | From `go run ./cmd/keygen`. `auth.jwt_kid` defaults to `k1` |
+| `admin.jwt_ed25519_seed`, `admin.totp_key` | yes | From `go run ./cmd/keygen`. Separate admin key ring; `totp_key` encrypts authenticator secrets, so rotating it forces every admin to re-enrol |
+| `providers.keys_key` | no | From `go run ./cmd/keygen`. AES-256 key that encrypts provider API keys entered in the admin console (stored as ciphertext in `app.providers.api_key_enc`, never returned by the API). Empty = saving a key is refused, so no provider can be used (local runs fall back to the fake provider). Rotating it makes stored keys unreadable: re-enter them |
+| `admin.allowed_cidrs` | prod | Array of networks allowed to reach the admin API (VPN / office). Required outside local/dev |
+| `admin.console_origins` | no | Origins allowed to call the admin API from a browser (CORS). Empty = `app.web_origins` |
+| `admin.dual_credits_mc`, `admin.dual_daily_credits_mc`, `admin.dual_refund_poisha` | no | Dual-control thresholds: 1,000 credits per adjustment, 5,000 credits per admin per 24 h, ৳1,000 per refund |
+| `mail.resend_api_key`, `mail.from` | prod | Sign-in codes by email via Resend. Optional in local (codes also come back as `dev_code`); set both to send real email |
+| `sms.smsnetbd_api_key`, `sms.sender_id` | no | SMS codes via sms.net.bd. Empty → SMS off outside local. Set in local → real SMS are sent too |
+| `sms.phone_daily_limit` | no | Max SMS + WhatsApp codes per 24 h, all users. Default 1000 |
+| `whatsapp.token`, `whatsapp.phone_number_id`, `whatsapp.otp_template`, `whatsapp.otp_lang` | no | WhatsApp codes via the Cloud API (approved authentication template). The first three, or none |
 
 ## Admin console
 
-The web app serves an operator console at `/admin` backed by `/admin/v1` on `ADMIN_ADDR`. There is
+The web app serves an operator console at `/admin` backed by `/admin/v1` on `admin.addr`. There is
 no self-signup; create the first admin from the command line:
 
 ```powershell
@@ -72,9 +81,11 @@ needs another admin's approval, so for the very first pair create both with the 
   disabled: publish its price (second admin approves), then enable it.
 - **Defaults**: one default model per text / image / video. Web and mobile preselect it, and a chat
   sent without a model uses the text default.
-- **Providers**: any OpenAI-compatible API. Set its base URL and the *name* of the env var holding
-  its key; put the key in `backend/.env` (or the server's `.env`) and restart. Add the provider to a
-  plan's `upstreams` so that plan's users can reach it.
+- **Providers**: any OpenAI-compatible API, managed only here (the `app.providers` table), never
+  in env. Set its base URL and paste its API key; the key is encrypted with `providers.keys_key`
+  before it is stored and is never shown again. Without a base URL and key its models fall back to
+  the fake provider in local and are unavailable elsewhere. Add the provider to a plan's
+  `upstreams` so that plan's users can reach it.
 - **System prompts**: "General" goes to every chat; the conversation's category prompt is added
   after it. Disabling a category hides it in the apps and stops its prompt.
 
@@ -87,11 +98,11 @@ once. Everything is written to the append-only `audit_logs` table.
 
 ## Moving the database (Supabase or any cloud Postgres)
 
-Only `DB_DSN` (and optionally `DB_MIGRATOR_DSN`) changes. Nothing in the code is host-specific:
+Only `db.dsn` (and optionally `db.migrator_dsn`) changes. Nothing in the code is host-specific:
 all SQL is schema-qualified (`app.*`), the only extensions are `citext` and `pg_trgm` (available
 on Supabase, RDS, Cloud SQL, Azure, Neon), and the Supabase hardening migration is a no-op elsewhere.
 
-| Host | API (`DB_DSN`) | Migrations (`DB_MIGRATOR_DSN`) |
+| Host | API (`db.dsn`) | Migrations (`db.migrator_dsn`) |
 |------|----------------|--------------------------------|
 | Supabase | Direct `db.<ref>.supabase.co:5432` (IPv6) **or** session pooler `aws-0-<region>.pooler.supabase.com:5432` | Same as API (port 5432) |
 | Supabase, serverless/many instances | Transaction pooler `…pooler.supabase.com:6543` (auto `transaction` mode: no prepared statements) | Still use port **5432** |
@@ -102,10 +113,12 @@ connection (5432) is best — it keeps the pgx statement cache. Use **6543** (tr
 when many instances would exhaust `max_connections`. Behind a pooler, `statement_timeout` /
 `lock_timeout` are not sent in the startup packet; set them with `ALTER ROLE … SET`.
 
-> The Supabase host given for dev (`db.omqrepfgtlqzddttazlf.supabase.co`) did not resolve in DNS
-> on 2026-12-04 — the project is likely paused or the ref is wrong. Unpause it, then set
-> `DB_DSN=postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres?sslmode=require`
-> and run `go run ./cmd/migrate up`.
+> Dev database (since 2026-12-12): Supabase project `ymtbgigwotgnawkcdkbf` (ap-southeast-2) through
+> the session pooler `aws-0-ap-southeast-2.pooler.supabase.com:5432`, user `postgres.<ref>`,
+> `db.pooler_mode` `"session"`. The direct `db.<ref>.supabase.co` host is IPv6-only, so it is unreachable
+> from networks without IPv6. Pooled connections drop the API's `statement_timeout` / `lock_timeout` /
+> `idle_in_transaction_session_timeout`; set them with `ALTER ROLE` on a dedicated app role, not on
+> `postgres` (which migrations and the Supabase dashboard also use).
 
 ## What is real vs. stubbed
 

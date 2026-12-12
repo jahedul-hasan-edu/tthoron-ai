@@ -148,6 +148,14 @@ func (s *Service) routes(r router) {
 	subID := func(c *gin.Context, p *SubP) (err error) { p.SubscriptionID, err = pathUUID(c, "id"); return }
 	mutate(r, http.MethodPost, "/subscriptions/:id/cancel", "subscriptions.cancel", subID)
 	mutate(r, http.MethodPost, "/subscriptions/:id/extend", "subscriptions.extend", subID)
+	mutate(r, http.MethodPost, "/users/:id/subscriptions", "subscriptions.create", func(c *gin.Context, p *SubWriteP) (err error) {
+		p.SubscriptionID = ids.New()
+		p.UserID, err = pathUUID(c, "id")
+		return
+	})
+	subWID := func(c *gin.Context, p *SubWriteP) (err error) { p.SubscriptionID, err = pathUUID(c, "id"); return }
+	mutate(r, http.MethodPatch, "/subscriptions/:id", "subscriptions.update", subWID)
+	mutate(r, http.MethodDelete, "/subscriptions/:id", "subscriptions.delete", subWID)
 
 	// Catalog
 	r.h(http.MethodGet, "/catalog/models", PermCatalogRead, s.models)
@@ -159,12 +167,20 @@ func (s *Service) routes(r router) {
 	mutate(r, http.MethodPost, "/catalog/models/:id/status", "killswitch.model", func(c *gin.Context, p *StatusP) error { p.ID = c.Param("id"); return nil })
 	mutate(r, http.MethodPost, "/catalog/models/:id/prices", "pricing.publish", func(c *gin.Context, p *PriceP) error { p.ModelID = c.Param("id"); return nil })
 	mutate(r, http.MethodPost, "/catalog/providers/:id/status", "killswitch.provider", func(c *gin.Context, p *StatusP) error { p.ID = c.Param("id"); return nil })
+	mutate[PlanNewP](r, http.MethodPost, "/catalog/plans", "plans.create", nil)
+	mutate(r, http.MethodDelete, "/catalog/plans/:id", "plans.delete", func(c *gin.Context, p *PlanP) error {
+		*p = PlanP{PlanID: c.Param("id")}
+		return nil
+	})
 	mutate(r, http.MethodPatch, "/catalog/plans/:id", "plans.update", func(c *gin.Context, p *PlanP) error { p.PlanID = c.Param("id"); return nil })
 	mutate(r, http.MethodPut, "/catalog/products/:id", "products.upsert", func(c *gin.Context, p *ProductP) error { p.ProductID = c.Param("id"); return nil })
 	mutate(r, http.MethodPost, "/catalog/models", "models.create", func(c *gin.Context, p *ModelCreateP) error { return nil })
 	r.h(http.MethodGet, "/catalog/defaults", PermCatalogRead, s.modalityDefaults)
 	mutate(r, http.MethodPut, "/catalog/defaults/:modality", "models.assign", func(c *gin.Context, p *AssignP) error { p.Modality = c.Param("modality"); return nil })
-	mutate(r, http.MethodPut, "/catalog/providers/:id", "providers.upsert", func(c *gin.Context, p *ProviderP) error { p.ProviderID = c.Param("id"); return nil })
+	mutate(r, http.MethodPut, "/catalog/providers/:id", "providers.upsert", func(c *gin.Context, p *ProviderP) error {
+		p.ProviderID = c.Param("id")
+		return s.sealProviderKey(p)
+	})
 	r.h(http.MethodGet, "/catalog/prompts", PermCatalogRead, s.prompts)
 	mutate(r, http.MethodPut, "/catalog/prompts/:id", "prompts.upsert", func(c *gin.Context, p *PromptP) error { p.CategoryID = c.Param("id"); return nil })
 	mutate(r, http.MethodDelete, "/catalog/prompts/:id", "prompts.delete", func(c *gin.Context, p *PromptP) error {

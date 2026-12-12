@@ -1,5 +1,5 @@
 // Command migrate applies the embedded goose migrations: migrate [up|down|status|reset].
-// It uses DB_MIGRATOR_DSN (falls back to DB_DSN). On Supabase use the direct or session
+// It uses APP_CONFIG db.migrator_dsn (falls back to db.dsn). On Supabase use the direct or session
 // connection (port 5432) for migrations, never the transaction pooler.
 package main
 
@@ -10,20 +10,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/joho/godotenv"
 	"github.com/pressly/goose/v3"
 
+	"tthoron/backend/internal/config"
 	"tthoron/backend/migrations"
 )
 
 func main() {
-	_ = godotenv.Load()
-	dsn := os.Getenv("DB_MIGRATOR_DSN")
-	if dsn == "" {
-		dsn = os.Getenv("DB_DSN")
+	env, err := config.ReadEnv()
+	if err != nil {
+		fail(err)
 	}
+	dsn := env.MigratorDSN()
 	if dsn == "" {
-		fail(fmt.Errorf("set DB_MIGRATOR_DSN or DB_DSN"))
+		fail(fmt.Errorf("set db.migrator_dsn or db.dsn in APP_CONFIG"))
 	}
 	cmd := "up"
 	if len(os.Args) > 1 {

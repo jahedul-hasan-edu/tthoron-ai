@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# This app's own env file (APP_CONFIG); the template is .env.example
+.env

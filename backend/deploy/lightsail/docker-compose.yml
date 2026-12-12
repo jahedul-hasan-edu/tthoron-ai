@@ -1,5 +1,7 @@
 # One Lightsail instance: Caddy (HTTPS) in front of the API. Postgres is Supabase; no Redis.
 # Run from this folder:  docker compose up -d --build
+# Settings: APP_CONFIG in backend/.env on the server (see backend/.env.example). The variables under
+# `environment:` override it per container.
 name: tthoron
 
 services:
@@ -11,7 +13,7 @@ services:
         COMMIT: ${COMMIT:-unknown}
     image: tthoron-api:latest
     restart: unless-stopped
-    env_file: .env
+    env_file: ../../.env
     environment:
       HTTP_ADDR: ":1000"
       ADMIN_ADDR: ":9090"
@@ -34,8 +36,18 @@ services:
     image: caddy:2
     restart: unless-stopped
     depends_on: [api]
-    environment:
-      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+    # The HTTPS domain is the host of app.public_url in APP_CONFIG. The entrypoint reads it, then
+    # drops APP_CONFIG so the Caddy process never holds the secrets.
+    env_file: ../../.env
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        API_DOMAIN=$$(printf '%s' "$$APP_CONFIG" | tr -d '\n' | sed -n 's/.*"public_url"[[:space:]]*:[[:space:]]*"https*:\/\/\([^"/:]*\).*/\1/p')
+        unset APP_CONFIG
+        [ -n "$$API_DOMAIN" ] || { echo "set app.public_url in APP_CONFIG (backend/.env)" >&2; exit 1; }
+        export API_DOMAIN
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
       - "443:443"
@@ -52,7 +64,7 @@ services:
   migrate:
     image: tthoron-api:latest
     profiles: [tools]
-    env_file: .env
+    env_file: ../../.env
     entrypoint: ["/migrate"]
     command: ["up"]
     networks: [edge]

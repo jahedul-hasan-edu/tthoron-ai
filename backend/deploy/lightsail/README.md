@@ -13,8 +13,9 @@ Move to Fargate/Kubernetes per `deploy/SPEC.md` for that.
 
 ## 1. Supabase
 1. Create the project in the region closest to your Lightsail region.
-2. Copy two connection strings into `.env` (see `.env.example`): the **session pooler** (`DB_DSN`)
-   and the **direct** connection (`DB_MIGRATOR_DSN`).
+2. Copy two connection strings into `APP_CONFIG` in `backend/.env` (see `backend/.env.example`): the
+   **session pooler** (`db.dsn`, with `db.pooler_mode` `"session"`) and the **direct** connection
+   (`db.migrator_dsn`).
 3. Settings → API → Data API: make sure the exposed schemas do **not** include `app`.
 
 ## 1b. Resend (sign-in emails)
@@ -22,7 +23,7 @@ Move to Fargate/Kubernetes per `deploy/SPEC.md` for that.
 2. Add the DNS records Resend shows (SPF/MX and DKIM; DMARC recommended) at your DNS host, then
    wait for **Verified**.
 3. **API Keys → Create**: permission *Sending access*, restricted to that domain. Put it in
-   `RESEND_API_KEY`, and set `MAIL_FROM=Tthoron AI <login@mail.yourdomain.com>`.
+   `mail.resend_api_key`, and set `mail.from` to `Tthoron AI <login@mail.yourdomain.com>`.
 4. Free plan is about 3,000 emails/month and 100/day; check resend.com/pricing. Past that, switch
    to the paid plan or Amazon SES (a new `mailer.Mailer` adapter).
 
@@ -30,12 +31,12 @@ Move to Fargate/Kubernetes per `deploy/SPEC.md` for that.
 Each phone channel is on only when configured; `GET /v1/auth/otp/channels` returns the channels
 that work (`["email","sms","whatsapp"]`), so the apps can show only those tabs.
 
-- **SMS:** put the key in `SMSNETBD_API_KEY`. Recharge first: until the first recharge, sms.net.bd
+- **SMS:** put the key in `sms.smsnetbd_api_key`. Recharge first: until the first recharge, sms.net.bd
   only delivers to your own registered number (error 421). The API logs the balance at startup
   and warns below ৳50.
 - **WhatsApp:** Meta Business → WhatsApp → create an **Authentication** template (copy-code
-  button) and get it approved. Set `WHATSAPP_TOKEN` (a System User permanent token),
-  `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_OTP_TEMPLATE`.
+  button) and get it approved. Set `whatsapp.token` (a System User permanent token),
+  `whatsapp.phone_number_id` and `whatsapp.otp_template`.
 
 If a channel fails, users get a plain message naming the other channels, and the response lists
 them in `alternatives`. Provider details (balance, bad key, template) go to the logs only:
@@ -58,8 +59,10 @@ sudo usermod -aG docker ubuntu && exit   # log in again so the group applies
 
 ## 3. First deploy
 ```bash
-git clone <your repo url> tthoron && cd tthoron/backend/deploy/lightsail
-cp .env.example .env && nano .env      # fill every value; fresh keys from `go run ./cmd/keygen`
+git clone <your repo url> tthoron && cd tthoron/backend
+cp .env.example .env && nano .env      # fill APP_CONFIG: app.env "prod", app.public_url https://api.yourdomain.com
+                                       # (Caddy's HTTPS domain), db.*, mail.*, fresh keys from `go run ./cmd/keygen`
+cd deploy/lightsail
 docker compose build
 docker compose run --rm migrate        # applies migrations to Supabase
 docker compose up -d
@@ -67,7 +70,7 @@ curl https://api.yourdomain.com/healthz
 docker compose logs -f api
 ```
 
-First admin (admin CLI uses `DB_DSN`, so run it from your PC with the Supabase DSN in `backend/.env`):
+First admin (the admin CLI uses `db.dsn`, so run it from your PC with the Supabase DSN in `APP_CONFIG` of your local `backend/.env`):
 ```powershell
 go run ./cmd/admin create --email you@example.com --roles superadmin --name "Your Name"
 ```

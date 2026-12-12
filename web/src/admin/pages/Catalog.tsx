@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Card, Checkbox, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
 import {
-  CheckCircleOutlined, DeleteOutlined, DollarOutlined, EditOutlined, EyeOutlined, PlusOutlined, StopOutlined, WarningOutlined,
+  CheckCircleOutlined, DeleteOutlined, DollarOutlined, EditOutlined, EyeOutlined, LockOutlined, PlusOutlined, StopOutlined, WarningOutlined,
 } from '@ant-design/icons'
 import { credits, taka } from '../../api'
 import { adelete, apatch, apost, aput, when, type Mutation } from '../api'
@@ -27,7 +27,7 @@ type Plan = {
   entitlements: Record<string, unknown>; active: boolean; version: number; subscribers: number; pending_edit: boolean
 }
 type Product = { id: string; kind: string; price_poisha: number; credits_mc: number; validity_days: number; active: boolean; sold_30d: number; pending_edit: boolean }
-type Provider = { id: string; name: string; status: string; models: number; base_url: string; api_key_env: string; key_set: boolean }
+type Provider = { id: string; name: string; status: string; models: number; base_url: string; key_stored: boolean }
 type Items<T> = { items: T[] }
 
 export default function Catalog() {
@@ -264,7 +264,7 @@ function PriceDialog({ m, onClose, onDone }: { m: Model; onClose: () => void; on
         <Col span={8}><Form.Item name="out" label="Output mc / 1k tok" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
         <Col span={8}><Form.Item name="img" label="Image mc" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
       </Row>
-      <Table size="small" rowKey="id" loading={hist.loading} pagination={{ pageSize: 5, size: 'small' }} dataSource={hist.data?.items ?? []}
+      <Table size="small" rowKey="id" pagination={{ pageSize: 5, size: 'small' }} dataSource={hist.data?.items ?? []}
         title={() => <Typography.Text strong>Price history</Typography.Text>} style={{ marginBottom: 10 }}
         columns={[
           { title: 'Effective', dataIndex: 'effective_from', render: (x: string) => when(x) },
@@ -364,7 +364,9 @@ const fmtEnt = (k: string, v: unknown): string =>
 function Plans() {
   const { can } = useAdmin()
   const [reload, bump] = useReload()
-  const [dlg, setDlg] = useState<null | { k: 'view' | 'edit'; p: Plan }>(null)
+  const [dlg, setDlg] = useState<null | { k: 'new' } | { k: 'view' | 'edit' | 'delete'; p: Plan }>(null)
+  const report = useReport()
+  const write = can('catalog:write')
   const cols: DCol<Plan>[] = [
     { key: 'name', title: 'Plan', kind: 'text', render: (p) => <Space><b>{p.name}</b>{p.pending_edit && <Tag color="orange">pending</Tag>}</Space> },
     { key: 'price_poisha', title: 'Price / month', kind: 'num', scale: 100, unit: '৳', align: 'right', render: (p) => (p.price_poisha ? taka(p.price_poisha) : 'Free') },
@@ -377,12 +379,14 @@ function Plans() {
   return (
     <>
       <DataTable<Plan> path="/catalog/plans" columns={cols} reload={reload} searchPlaceholder="Plan ID or name" onRow={(p) => setDlg({ k: 'view', p })}
+        toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>New plan</Button>}
         actions={(p) => [
           { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
-          { key: 'edit', label: 'Edit…', icon: <EditOutlined />, hidden: !can('catalog:write'), onClick: () => setDlg({ k: 'edit', p }) },
+          { key: 'edit', label: 'Edit…', icon: <EditOutlined />, hidden: !write, onClick: () => setDlg({ k: 'edit', p }) },
+          { key: 'delete', label: 'Delete…', icon: <DeleteOutlined />, danger: true, hidden: !write || p.id === 'bronze', onClick: () => setDlg({ k: 'delete', p }) },
         ]} />
       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
-        Plans can't be created or deleted here: subscriptions and entitlements reference them. Take one off sale by turning off “Offered”.
+        Creating, editing and deleting a plan each need a second admin's approval. Bronze is the free plan and can't be deleted. A plan with subscribers or payments can't be deleted either: turn off “Offered” to take it off sale.
       </Typography.Text>
       {dlg?.k === 'view' && (
         <ViewModal title={dlg.p.name} onClose={() => setDlg(null)} width={720}
@@ -397,6 +401,12 @@ function Plans() {
           ]} />
       )}
       {dlg?.k === 'edit' && <PlanEdit p={dlg.p} onClose={() => setDlg(null)} onDone={bump} />}
+      {dlg?.k === 'new' && <PlanNew onClose={() => setDlg(null)} onDone={bump} />}
+      {dlg?.k === 'delete' && (
+        <FormModal danger dual title={`Delete ${dlg.p.name}?`} confirm="Request deletion" onClose={() => setDlg(null)}
+          note={dlg.p.subscribers ? `${dlg.p.subscribers} people are on this plan, so it can't be deleted. Turn off “Offered” instead.` : 'Only plans that nobody has subscribed to or paid for can be deleted.'}
+          onSubmit={async (_, reason) => { report(await adelete<Mutation>(`/catalog/plans/${encodeURIComponent(dlg.p.id)}`, { reason })); bump() }} />
+      )}
     </>
   )
 }
@@ -428,6 +438,40 @@ function PlanEdit({ p, onClose, onDone }: { p: Plan; onClose: () => void; onDone
         <Col xs={24} sm={5}><Form.Item name="active" label="Offered" valuePropName="checked" className="fm-inline-switch"><Switch /></Form.Item></Col>
       </Row>
       <Form.Item name="ent" label="Entitlements (JSON)" rules={[{ validator: (_, v) => { try { JSON.parse(v); return Promise.resolve() } catch { return Promise.reject(new Error('Entitlements must be valid JSON')) } } }]}>
+        <Input.TextArea autoSize={{ minRows: 6, maxRows: 16 }} spellCheck={false} className="mono" />
+      </Form.Item>
+    </FormModal>
+  )
+}
+
+function PlanNew({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const report = useReport()
+  const { data } = useLoad<Items<Plan>>('/catalog/plans?limit=200')
+  if (!data) return null
+  const plans = data.items
+  const top = [...plans].sort((a, b) => b.rank - a.rank)[0]
+  return (
+    <FormModal<{ id: string; name: string; rank: number; price: number; cr: number; ent: string; active: boolean }> title="New plan" dual width={680} confirm="Request approval" onClose={onClose}
+      note="A second admin approves it before it exists. Entitlements start as a copy of the highest plan: adjust them."
+      initialValues={{ rank: (top?.rank ?? 0) + 1, cr: 0, active: false, ent: JSON.stringify(top?.entitlements ?? {}, null, 2) }}
+      onSubmit={async (v, reason) => {
+        report(await apost<Mutation>('/catalog/plans', { reason, data: {
+          plan_id: v.id, name: v.name, rank: v.rank, price_poisha: Math.round(v.price * 100), monthly_credits_mc: Math.round(v.cr * 1000),
+          entitlements: JSON.parse(v.ent), active: v.active,
+        } }))
+        onDone()
+      }}>
+      <Row gutter={12}>
+        <Col xs={24} sm={8}><Form.Item name="id" label="Plan ID" extra="Lowercase, e.g. platinum. Can't be changed later."
+          rules={[{ required: true }, { pattern: /^[a-z][a-z0-9_-]{1,31}$/, message: '2–32 lowercase letters, digits, - or _' }, { validator: (_, v) => plans.some((p) => p.id === v) ? Promise.reject(new Error('This ID is taken')) : Promise.resolve() }]}>
+          <Input autoFocus /></Form.Item></Col>
+        <Col xs={24} sm={10}><Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item></Col>
+        <Col xs={24} sm={6}><Form.Item name="rank" label="Rank" extra="Higher = better" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={8}><Form.Item name="price" label="Price (৳ / month)" rules={[{ required: true }, { type: 'number', min: 0.01, message: 'Must be above ৳0' }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={12} sm={8}><Form.Item name="cr" label="Monthly credits" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={24} sm={8}><Form.Item name="active" label="Offered" valuePropName="checked" className="fm-inline-switch" extra="Off = hidden from the app"><Switch /></Form.Item></Col>
+      </Row>
+      <Form.Item name="ent" label="Entitlements (JSON)" rules={[{ validator: (_, v) => { try { const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? Promise.resolve() : Promise.reject(new Error('Must be a JSON object')) } catch { return Promise.reject(new Error('Entitlements must be valid JSON')) } } }]}>
         <Input.TextArea autoSize={{ minRows: 6, maxRows: 16 }} spellCheck={false} className="mono" />
       </Form.Item>
     </FormModal>
@@ -518,16 +562,15 @@ function Providers() {
   const close = () => setDlg(null)
   const cols: DCol<Provider>[] = [
     { key: 'name', title: 'Provider', kind: 'text', render: (p) => <div><b>{p.name}</b><div><Mono muted>{p.id}</Mono></div></div> },
-    { key: 'base_url', title: 'Base URL', kind: 'text', render: (p) => <Mono muted>{p.base_url || 'server default'}</Mono> },
-    { key: 'api_key_env', title: 'API key', kind: 'text',
-      render: (p) => (p.api_key_env ? <Space><Mono>{p.api_key_env}</Mono>{p.key_set ? <Status s="active" /> : <Tag color="orange">not set</Tag>}</Space> : <Tag color="orange">none</Tag>) },
+    { key: 'base_url', title: 'Base URL', kind: 'text', render: (p) => p.base_url ? <Mono muted>{p.base_url}</Mono> : <Tag color="orange">not set</Tag> },
+    { key: 'key_stored', title: 'API key', kind: 'bool', render: keyTag },
     { key: 'models', title: 'Models', kind: 'num', align: 'right' },
     { key: 'status', title: 'Status', kind: 'enum', options: opts(['active', 'disabled']), render: (p) => <Status s={p.status} /> },
   ]
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-      <Typography.Text type="secondary">Any OpenAI-compatible API works. API keys stay in the server's environment: name the variable here, set its value in the server's <Mono>.env</Mono>. New providers must also be added to a plan's <Mono>upstreams</Mono> before its users can reach them.</Typography.Text>
-      <DataTable<Provider> path="/catalog/providers" columns={cols} reload={reload} searchPlaceholder="Provider, URL or key variable" onRow={(p) => setDlg({ k: 'view', p })}
+      <Typography.Text type="secondary">Any OpenAI-compatible API works. Providers are managed only here: each needs a base URL and an API key. Keys you enter are encrypted on the server and never shown again. New providers must also be added to a plan's <Mono>upstreams</Mono> before its users can reach them.</Typography.Text>
+      <DataTable<Provider> path="/catalog/providers" columns={cols} reload={reload} searchPlaceholder="Provider or URL" onRow={(p) => setDlg({ k: 'view', p })}
         toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>Add provider</Button>}
         actions={(p) => [
           { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ k: 'view', p }) },
@@ -541,8 +584,8 @@ function Providers() {
           footer={write && <Button icon={<EditOutlined />} onClick={() => setDlg({ k: 'edit', p: dlg.p })}>Edit</Button>}
           items={[
             { label: 'Provider ID', value: <Mono>{dlg.p.id}</Mono> },
-            { label: 'Base URL', value: <Mono>{dlg.p.base_url || 'server default'}</Mono> },
-            { label: 'API key variable', value: dlg.p.api_key_env ? <Space><Mono>{dlg.p.api_key_env}</Mono>{dlg.p.key_set ? <Tag color="green">set on server</Tag> : <Tag color="orange">not set</Tag>}</Space> : '—' },
+            { label: 'Base URL', value: dlg.p.base_url ? <Mono>{dlg.p.base_url}</Mono> : <Tag color="orange">not set</Tag> },
+            { label: 'API key', value: keyTag(dlg.p) },
             { label: 'Models', value: dlg.p.models },
             { label: 'Status', value: <Status s={dlg.p.status} /> },
           ]} />
@@ -565,14 +608,28 @@ function Providers() {
   )
 }
 
+// Shows whether a provider has a key. The key itself is write-only: the API never returns it.
+function keyTag(p: Provider) {
+  if (p.key_stored) return <Tag color="green" icon={<LockOutlined />}>Stored, encrypted</Tag>
+  return <Tag color="orange">Not stored</Tag>
+}
+
+type ProviderV = { id: string; name: string; base_url: string; api_key: string; clear_api_key: boolean }
+
 function ProviderForm({ p, onClose, onDone }: { p: Provider | null; onClose: () => void; onDone: () => void }) {
   const report = useReport()
+  const [form] = Form.useForm<ProviderV & { reason: string }>()
+  const typed = !!Form.useWatch('api_key', form)
   return (
-    <FormModal<{ id: string; name: string; base_url: string; api_key_env: string }> title={p ? 'Edit ' + p.name : 'Add a provider'} width={640} onClose={onClose}
-      note="The key itself never goes in the console: set the variable on the server and restart the API."
-      initialValues={{ id: p?.id ?? '', name: p?.name ?? '', base_url: p?.base_url ?? '', api_key_env: p?.api_key_env ?? '' }}
+    <FormModal<ProviderV> form={form} title={p ? 'Edit ' + p.name : 'Add a provider'} width={640} onClose={onClose}
+      note="The API key is encrypted on the server before it is stored, and is never shown again."
+      initialValues={{ id: p?.id ?? '', name: p?.name ?? '', base_url: p?.base_url ?? '', api_key: '', clear_api_key: false }}
       onSubmit={async (v, reason) => {
-        report(await aput<Mutation>(`/catalog/providers/${encodeURIComponent(p?.id ?? v.id)}`, { reason, data: { create: !p, name: v.name, base_url: (v.base_url ?? '').trim(), api_key_env: v.api_key_env ?? '' } }), 'Provider saved')
+        const data: Record<string, unknown> = { create: !p, name: v.name, base_url: (v.base_url ?? '').trim() }
+        const key = (v.api_key ?? '').trim()
+        if (key) data.api_key = key
+        else if (v.clear_api_key) data.clear_api_key = true
+        report(await aput<Mutation>(`/catalog/providers/${encodeURIComponent(p?.id ?? v.id)}`, { reason, data }), 'Provider saved')
         onDone()
       }}>
       <Row gutter={12}>
@@ -582,12 +639,21 @@ function ProviderForm({ p, onClose, onDone }: { p: Provider | null; onClose: () 
           </Form.Item>
         </Col>
         <Col span={12}><Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item></Col>
-        <Col span={24}><Form.Item name="base_url" label="Base URL" tooltip="Blank uses the server default" rules={[{ type: 'url' }]}><Input className="mono" placeholder="https://api.together.xyz/v1" /></Form.Item></Col>
+        <Col span={24}><Form.Item name="base_url" label="Base URL" rules={[{ required: true, whitespace: true }, { type: 'url' }]}><Input className="mono" placeholder="https://api.together.xyz/v1" /></Form.Item></Col>
         <Col span={24}>
-          <Form.Item name="api_key_env" label="API key environment variable" normalize={(v: string) => v.toUpperCase().replace(/[^A-Z0-9_]/g, '')}>
-            <Input className="mono" placeholder="TOGETHER_API_KEY" />
+          <Form.Item name="api_key" label="API key" tooltip="Write-only: encrypted on the server, never returned to the console"
+            rules={[{ required: !p, message: 'Paste the API key' }, { pattern: /^\S{8,4096}$/, message: '8–4096 characters, no spaces' }]}>
+            <Input.Password className="mono" autoComplete="new-password" spellCheck={false}
+              placeholder={p?.key_stored ? 'A key is stored (hidden). Type a new one to replace it' : "Paste the provider's API key"} />
           </Form.Item>
         </Col>
+        {p?.key_stored && !typed && (
+          <Col span={24}>
+            <Form.Item name="clear_api_key" valuePropName="checked" style={{ marginTop: -4 }}>
+              <Checkbox>Remove the stored key (its models stop working until a new key is entered)</Checkbox>
+            </Form.Item>
+          </Col>
+        )}
       </Row>
     </FormModal>
   )

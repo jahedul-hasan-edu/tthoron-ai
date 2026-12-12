@@ -21,6 +21,9 @@ type action struct {
 	// idem (approval:{id} or a request-scoped key) so a retried execution is a no-op.
 	Exec   func(ctx context.Context, a *Actor, payload json.RawMessage, idem string) (any, error)
 	Target func(payload json.RawMessage) (string, string)
+	// Secret lists payload fields kept out of the audit log (e.g. a sealed API key): the audit row
+	// records that the field was set, never its value.
+	Secret []string
 }
 
 func always(context.Context, *Actor, json.RawMessage) (bool, error) { return true, nil }
@@ -57,7 +60,7 @@ func (s *Service) submit(c *gin.Context, a *Actor, name string, payload any, rea
 				VALUES (?, ?, CAST(? AS jsonb), sha256(convert_to(CAST(? AS jsonb)::text, 'UTF8')), ?, ?, 'pending', ?)`, id, name, string(raw), string(raw), reason, a.ID, time.Now().Add(approvalTTL)).Error; err != nil {
 				return err
 			}
-			return s.audit(ctx, a, "approval.requested", tt, tid, map[string]any{"approval_id": id, "action": name, "reason": reason, "payload": json.RawMessage(raw)})
+			return s.audit(ctx, a, "approval.requested", tt, tid, map[string]any{"approval_id": id, "action": name, "reason": reason, "payload": redact(raw, act.Secret)})
 		})
 		if err != nil {
 			return nil, err
@@ -70,13 +73,30 @@ func (s *Service) submit(c *gin.Context, a *Actor, name string, payload any, rea
 		if out, err = act.Exec(ctx, a, raw, "admin:"+ids.New().String()); err != nil {
 			return err
 		}
-		return s.audit(ctx, a, name, tt, tid, map[string]any{"reason": reason, "payload": json.RawMessage(raw)})
+		return s.audit(ctx, a, name, tt, tid, map[string]any{"reason": reason, "payload": redact(raw, act.Secret)})
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.cat.Invalidate()
 	return gin.H{"status": "executed", "result": out}, nil
+}
+
+// redact replaces the named top-level fields of an action payload for the audit log.
+func redact(raw json.RawMessage, fields []string) json.RawMessage {
+	if len(fields) == 0 {
+		return raw
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return json.RawMessage(`{"redacted":true}`)
+	}
+	for _, f := range fields {
+		if v, ok := m[f]; ok && string(v) != "null" && string(v) != `""` {
+			m[f] = json.RawMessage(`"[set, not logged]"`)
+		}
+	}
+	return mustJSON(m)
 }
 
 type approvalRow struct {

@@ -1,5 +1,6 @@
-// Command keygen prints fresh local secrets for backend/.env: user JWT seed, OTP pepper,
-// and the admin key ring (separate JWT seed + TOTP encryption key).
+// Command keygen prints fresh secrets as the APP_CONFIG fields that hold them (backend/.env):
+// user JWT seed, OTP pepper, the admin key ring (separate JWT seed + TOTP encryption key) and the
+// provider API key encryption key. Paste each value into the matching field.
 package main
 
 import (
@@ -16,8 +17,8 @@ func key() []byte {
 
 func main() {
 	std := base64.StdEncoding.EncodeToString
-	fmt.Printf("JWT_ED25519_SEED=%s\n", std(key()))
-	fmt.Printf("OTP_PEPPER=%s\n", base64.RawURLEncoding.EncodeToString(key()))
-	fmt.Printf("ADMIN_JWT_ED25519_SEED=%s\n", std(key()))
-	fmt.Printf("ADMIN_TOTP_KEY=%s\n", std(key()))
+	fmt.Printf(`"auth": { "jwt_ed25519_seed": %q, "otp_pepper": %q }
+"admin": { "jwt_ed25519_seed": %q, "totp_key": %q }
+"providers": { "keys_key": %q }
+`, std(key()), base64.RawURLEncoding.EncodeToString(key()), std(key()), std(key()), std(key()))
 }

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Badge, Button, Card, Col, Row, Skeleton, Table, Typography } from 'antd'
+import { Badge, Button, Card, Col, Row, Table, Typography } from 'antd'
 import { credits, taka } from '../../api'
 import { qs, when } from '../api'
 import { LoadFailed, Mono, PageHead, Stat, Status, useAdmin, useLoad } from '../ui'
@@ -22,7 +22,7 @@ export default function Overview() {
   const to = new Date(now.getTime() + 60e3).toISOString().replace(/\.\d+Z$/, 'Z')
   const audit = useLoad<{ items: AuditRow[] }>(can('audit:read') ? '/audit' + qs({ from, to, limit: 8 }) : null)
   if (error && !o) return <LoadFailed error={error} retry={reload} />
-  if (!o) return <Skeleton active />
+  if (!o) return null
   const peak = Math.max(1, ...o.trend.map((d) => d.generations))
   const errRate = o.generations_24h ? (o.failed_24h / o.generations_24h) * 100 : 0
   return (

@@ -5,6 +5,7 @@
 **Owns:**
 - The admin API `/admin/v1` on a **separate listener** (`ADMIN_ADDR`).
 - Admin identity: OIDC SSO plus mandatory MFA, and admin sessions. **Interim (implemented):** until an IdP exists, admins sign in with an email OTP (reusing `auth.CheckOTP`, which never creates a user) followed by a TOTP code from an authenticator app. The first sign-in enrols the authenticator; the secret is stored AES-256-GCM encrypted with `ADMIN_TOTP_KEY`, and each code is single-use per time step. Admin JWTs use their own Ed25519 key (`ADMIN_JWT_ED25519_SEED`) and `aud=tthoron-admin`, so user tokens are rejected. Sessions end after 30 min idle or 8 h.
+- Provider API keys: an admin may enter a provider's key in the console. It is **write-only**: the HTTP handler seals it with AES-256-GCM (`providers.keys_key` in `APP_CONFIG`, associated data `provider:<id>`) before the action is submitted, so plaintext never reaches the action payload, the approvals table or the audit log; the audit row records only that a key was set. Only the ciphertext is stored (`app.providers.api_key_enc`), no read endpoint selects it, and the console shows only whether a key is stored. The gateway opens it in memory per request. Providers are managed only in the database (base URL and key; migration 0011 dropped the old `api_key_env` fallback): a provider without both is unavailable (the fake provider answers in local).
 - RBAC (roles → permissions).
 - The **dual-control approvals** engine.
 - The audit-log store and search. It implements the `internal/pkg/audit.Writer` port used by every module.

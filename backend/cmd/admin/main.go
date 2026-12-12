@@ -17,18 +17,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
+
+	"tthoron/backend/internal/config"
 )
 
 var roles = []string{"support", "finance", "trust_safety", "catalog", "superadmin"}
 
 func main() {
-	_ = godotenv.Load()
+	env, err := config.ReadEnv()
+	if err != nil {
+		fail(err)
+	}
 	if len(os.Args) < 2 {
 		usage()
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, os.Getenv("DB_DSN"))
+	conn, err := pgx.Connect(ctx, env.DBDSN)
 	if err != nil {
 		fail(err)
 	}

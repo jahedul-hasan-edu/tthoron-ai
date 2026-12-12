@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Collapse, Form, InputNumber, Space, Spin, Tag, Typography } from 'antd'
-import { ClockCircleOutlined, EyeOutlined, RollbackOutlined, StopOutlined, UserOutlined } from '@ant-design/icons'
+import { Button, Collapse, Form, InputNumber, Space, Tag, Typography } from 'antd'
+import { ClockCircleOutlined, DeleteOutlined, EditOutlined, EyeOutlined, RollbackOutlined, StopOutlined, UserOutlined } from '@ant-design/icons'
 import { credits, taka } from '../../api'
 import { apost, short, when, type Mutation } from '../api'
 import { DataTable, type DCol } from '../DataTable'
 import { FormModal, Json, LoadFailed, Mono, PageHead, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
 import { PAY_STATUS, PLAN_OPTS, opts } from './Users'
+import { DeleteSub, SubForm, type Sub } from './SubForms'
 
 type Intent = {
   id: string; user_id: string; user_contact: string; workspace_id: string; purpose: string; ref_id: string
@@ -59,7 +60,7 @@ export function Payments() {
 function PaymentView({ id, onClose, onRefund }: { id: string; onClose: () => void; onRefund: (p: Intent) => void }) {
   const { can } = useAdmin()
   const { data: d, error } = useLoad<Detail>('/payments/' + id)
-  if (!d) return <ViewModal title="Payment" onClose={onClose} items={[]}>{error ? <LoadFailed error={error} /> : <Spin />}</ViewModal>
+  if (!d) return <ViewModal title="Payment" onClose={onClose} items={[]}>{error ? <LoadFailed error={error} /> : null}</ViewModal>
   const i = d.intent
   return (
     <ViewModal title={<>Payment · <Mono>{short(i.id)}</Mono></>} width={720} onClose={onClose}
@@ -113,15 +114,11 @@ function RefundModal({ id, onClose, onDone }: { id: string; onClose: () => void;
   )
 }
 
-type Sub = {
-  id: string; workspace_id: string; user_id: string; user_contact: string; plan_id: string; status: string
-  current_period_start: string; current_period_end: string; cancel_at_period_end: boolean; gateway: string; created_at: string
-}
 
 export function Subscriptions() {
   const { can } = useAdmin()
   const [reload, bump] = useReload()
-  const [dlg, setDlg] = useState<{ s: Sub; k: 'view' | 'cancel' | 'end' | 'extend' } | null>(null)
+  const [dlg, setDlg] = useState<{ s: Sub; k: 'view' | 'cancel' | 'end' | 'extend' | 'edit' | 'delete' } | null>(null)
   const report = useReport()
   const live = (s: Sub) => can('subscriptions:write') && ['active', 'past_due'].includes(s.status)
   const cols: DCol<Sub>[] = [
@@ -136,15 +133,17 @@ export function Subscriptions() {
   ]
   return (
     <>
-      <PageHead title="Subscriptions" sub="Silver and Gold subscriptions. Bronze is the free default and has no rows." />
+      <PageHead title="Subscriptions" sub="Silver and Gold subscriptions. Bronze is the free default and has no rows. Add one from a user's page." />
       <DataTable<Sub> path="/subscriptions" columns={cols} reload={reload} searchPlaceholder="Subscription ID"
         defaultFilters={[{ field: 'status', op: 'in', value: ['active', 'past_due'] }]}
         onRow={(s) => setDlg({ s, k: 'view' })}
         actions={(s) => [
           { key: 'view', label: 'View', icon: <EyeOutlined />, onClick: () => setDlg({ s, k: 'view' }) },
+          { key: 'edit', label: 'Edit', icon: <EditOutlined />, hidden: !can('subscriptions:write'), onClick: () => setDlg({ s, k: 'edit' }) },
           { key: 'extend', label: 'Extend…', icon: <ClockCircleOutlined />, hidden: !live(s), onClick: () => setDlg({ s, k: 'extend' }) },
           { key: 'cancel', label: 'Cancel at period end', icon: <StopOutlined />, hidden: !live(s) || s.cancel_at_period_end, onClick: () => setDlg({ s, k: 'cancel' }) },
           { key: 'end', label: 'End now', icon: <StopOutlined />, danger: true, hidden: !live(s), onClick: () => setDlg({ s, k: 'end' }) },
+          { key: 'delete', label: 'Delete', icon: <DeleteOutlined />, danger: true, hidden: !can('subscriptions:write'), onClick: () => setDlg({ s, k: 'delete' }) },
         ]} />
       {dlg?.k === 'view' && (
         <ViewModal title={<>Subscription · <Mono>{short(dlg.s.id)}</Mono></>} onClose={() => setDlg(null)}
@@ -160,7 +159,9 @@ export function Subscriptions() {
             { label: 'Started', value: when(dlg.s.created_at) },
           ]} />
       )}
-      {dlg && dlg.k !== 'view' && (
+      {dlg?.k === 'edit' && <SubForm sub={dlg.s} onClose={() => setDlg(null)} onDone={bump} />}
+      {dlg?.k === 'delete' && <DeleteSub sub={dlg.s} onClose={() => setDlg(null)} onDone={bump} />}
+      {dlg && (dlg.k === 'cancel' || dlg.k === 'end' || dlg.k === 'extend') && (
         <FormModal<{ days: number }>
           title={dlg.k === 'extend' ? 'Extend subscription' : dlg.k === 'cancel' ? 'Cancel at period end' : 'End subscription now'}
           danger={dlg.k === 'end'} confirm={dlg.k === 'extend' ? 'Extend' : dlg.k === 'cancel' ? 'Cancel at period end' : 'End now'}

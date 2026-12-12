@@ -14,13 +14,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"tthoron/backend/internal/config"
 	"tthoron/backend/internal/pkg/apperr"
+	"tthoron/backend/internal/pkg/secretbox"
 )
 
 type Message struct {
@@ -37,7 +37,7 @@ type Request struct {
 
 	// Per-model settings from the catalog (nil / "" = provider default).
 	BaseURL         string
-	KeyEnv          string // env var holding the API key
+	KeyEnc          []byte // API key sealed with providers.keys_key (entered in the admin console)
 	Temperature     *float64
 	TopP            *float64
 	TopK            *int
@@ -62,40 +62,45 @@ type Provider interface {
 }
 
 type Gateway struct {
-	local    bool
-	defaults map[string]string // provider id -> base URL from env (used when the catalog has none)
-	hc       *http.Client
-	log      *slog.Logger
-	getenv   func(string) string
+	local bool
+	hc    *http.Client
+	log   *slog.Logger
+	keys  *secretbox.Box // opens admin-entered provider keys; nil when providers.keys_key is unset
 }
 
 func New(cfg config.Config, log *slog.Logger) *Gateway {
+	keys, err := secretbox.New(cfg.Providers.KeysKey)
+	if err != nil { // config already checked the length
+		log.Error("provider key encryption unavailable", "err", err)
+	}
 	return &Gateway{
-		local:    cfg.IsLocal(),
-		defaults: map[string]string{"openrouter": cfg.Providers.OpenRouterBase, "huggingface": cfg.Providers.HFBase},
+		keys:  keys,
+		local: cfg.IsLocal(),
 		hc: &http.Client{Timeout: 0, Transport: &http.Transport{MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second,
 			ResponseHeaderTimeout: 30 * time.Second}},
-		log:    log,
-		getenv: os.Getenv,
+		log: log,
 	}
 }
 
-// provider resolves the client for a request. Keys are read from the env var the admin named, never
-// from the database. Without a key, local runs use the fake provider; other environments refuse.
+// provider resolves the client for a request. Providers are managed only in the database: the base
+// URL comes from the model or its provider row, and the key is the admin-entered one stored sealed
+// there (opened here, in memory, per request). Without both, local runs use the fake provider;
+// other environments refuse. Key material is never logged.
 func (g *Gateway) provider(req Request) (Provider, error) {
 	base := req.BaseURL
-	if base == "" {
-		base = g.defaults[req.Upstream]
-	}
 	key := ""
-	if req.KeyEnv != "" {
-		key = g.getenv(req.KeyEnv)
+	if len(req.KeyEnc) > 0 {
+		if plain, err := g.keys.Open(req.KeyEnc, secretbox.ProviderLabel(req.Upstream)); err == nil {
+			key = string(plain)
+		} else {
+			g.log.Error("stored provider key unusable", "provider", req.Upstream, "err", err)
+		}
 	}
 	if key == "" || base == "" {
 		if g.local {
 			return fake{}, nil
 		}
-		g.log.Error("provider not configured", "provider", req.Upstream, "key_env", req.KeyEnv, "has_base_url", base != "")
+		g.log.Error("provider not configured", "provider", req.Upstream, "has_stored_key", len(req.KeyEnc) > 0, "has_base_url", base != "")
 		return nil, apperr.New(apperr.ProviderDown, "This model is unavailable right now.", map[string]any{"retryable": false})
 	}
 	var extra map[string]string
@@ -276,7 +281,7 @@ func fakeReply(prompt, model string) string {
 		p = string([]rune(p)[:80]) + "…"
 	}
 	return fmt.Sprintf("**Test reply** from the local fake provider (standing in for `%s`). "+
-		"You asked: \"%s\". Add OPENROUTER_API_KEY or HF_TOKEN to backend/.env to get real answers. "+
+		"You asked: \"%s\". Enter the provider's API key in the admin console (Catalog → Providers) to get real answers. "+
 		"Meanwhile this stream still exercises the full path: entitlement check, credit hold, SSE deltas, "+
 		"usage accounting and settlement against your wallet.", model, p)
 }

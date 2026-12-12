@@ -30,6 +30,31 @@ export function useReload(): [number, () => void] {
   return [n, useCallback(() => setN((x) => x + 1), [])]
 }
 
+// ── Page loader: one progress bar per page, however many reads are in flight ──
+const BusyCtx = createContext<(d: number) => void>(() => {})
+
+/** Reports a read in flight to the page's single loader. Components never draw their own spinner. */
+export function useBusy(on: boolean) {
+  const add = useContext(BusyCtx)
+  useEffect(() => {
+    if (!on) return
+    add(1)
+    return () => add(-1)
+  }, [on, add])
+}
+
+/** Wraps the page area and draws one top progress bar while any read inside it is loading. */
+export function PageLoader({ children }: { children: ReactNode }) {
+  const [n, setN] = useState(0)
+  const add = useCallback((d: number) => setN((x) => x + d), [])
+  return (
+    <BusyCtx.Provider value={add}>
+      {n > 0 && <div className="page-loader" role="progressbar" aria-label="Loading" />}
+      {children}
+    </BusyCtx.Provider>
+  )
+}
+
 // ── Data hook (non-table reads: detail records, reports) ──
 export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null)
@@ -55,6 +80,7 @@ export function useLoad<T>(path: string | null) {
       live = false
     }
   }, [path, n, message])
+  useBusy(loading)
   return { data, error, loading, reload: useCallback(() => setN((x) => x + 1), []) }
 }
 

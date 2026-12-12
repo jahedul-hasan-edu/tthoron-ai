@@ -45,7 +45,7 @@ type Settings struct {
 	TopK            *int
 	ReasoningEffort string // "" = provider default
 	BaseURL         string // model override, else the provider's, else the env default
-	KeyEnv          string // env var holding the provider's API key
+	KeyEnc          []byte // provider's API key sealed with PROVIDER_KEYS_KEY; opened only by the gateway
 	EmptyRetries    int
 	Timeout         time.Duration
 }
@@ -125,7 +125,7 @@ func (s *Service) load(ctx context.Context) error {
 		SELECT m.id, m.provider_id, m.provider_model_id, m.display_name, m.description, m.tier, m.capabilities,
 		       m.context_window, m.max_output, m.status, m.sort, m.modes, m.cost_type,
 		       m.temperature, m.top_p, m.top_k, COALESCE(m.reasoning_effort, ''), COALESCE(NULLIF(m.base_url, ''), pr.base_url),
-		       pr.api_key_env, m.empty_retries, m.timeout_s,
+		       pr.api_key_enc, m.empty_retries, m.timeout_s,
 		       p.id, p.in_mc_per_1k, p.out_mc_per_1k, p.image_mc
 		FROM app.models m
 		JOIN LATERAL (SELECT * FROM app.model_prices mp WHERE mp.model_id = m.id AND mp.effective_from <= now()
@@ -142,7 +142,7 @@ func (s *Service) load(ctx context.Context) error {
 		st := &m.Settings
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderModelID, &m.DisplayName, &m.Description, &m.Tier, &m.Capabilities,
 			&m.ContextWindow, &m.MaxOutput, &m.Status, &m.Sort, &m.Modes, &m.CostType,
-			&temp, &topP, &st.TopK, &st.ReasoningEffort, &st.BaseURL, &st.KeyEnv, &st.EmptyRetries, &timeoutS,
+			&temp, &topP, &st.TopK, &st.ReasoningEffort, &st.BaseURL, &st.KeyEnc, &st.EmptyRetries, &timeoutS,
 			&m.Price.ID, &m.Price.InMCPer1k, &m.Price.OutMCPer1k, &m.Price.ImageMC); err != nil {
 			rows.Close()
 			return err

@@ -1,7 +1,8 @@
 # Local stack in Docker: Postgres, migrations, API + admin API, web app + admin console.
 #   docker compose up -d --build
 #   App: http://localhost:1001   Admin console: http://localhost:1001/admin
-# Keys and secrets come from backend/.env (see backend/README.md); the database is the one below.
+# Keys and secrets come from APP_CONFIG in backend/.env (see backend/.env.example); the variables
+# below override it per container (a set variable wins over APP_CONFIG), so the database is the one below.
 name: tthoron-local
 
 x-api-env: &api-env

@@ -15,21 +15,22 @@ docker compose -f docker-compose.dev.yml up -d
 
 ## Configure
 
+All settings live in one variable, `APP_CONFIG` (a JSON object), in `backend/.env`, the backend's own env file (the web and mobile apps have theirs):
+
 ```powershell
 Copy-Item .env.example .env
 go run ./cmd/keygen
 ```
 
-- Paste the four lines `keygen` prints into `.env`.
-- Check that `DB_DSN` matches your database.
+- Paste the values `keygen` prints into the matching `APP_CONFIG` fields.
+- Check that `db.dsn` matches your database.
 
-With `APP_ENV=local`, sign-in codes are shown on screen, payments use a test checkout, and chats get a fake reply. Add these keys to `.env` to turn on the real services:
+With `app.env` `"local"`, sign-in codes are shown on screen, payments use a test checkout, and chats get a fake reply. Fill these fields to turn on the real services (all fields: [RUNNING.md](RUNNING.md#app_config-fields)). AI providers are not configured here: set each provider's base URL and API key in the admin console (**Catalog → Providers**); they are stored in the database, the key encrypted with `providers.keys_key`.
 
-| Real service | Keys |
+| Real service | Fields |
 |---|---|
-| AI answers | `OPENROUTER_API_KEY`, `HF_TOKEN` |
-| Email | `RESEND_API_KEY`, `MAIL_FROM` |
-| SMS | `SMSNETBD_API_KEY` |
+| Email | `mail.resend_api_key`, `mail.from` |
+| SMS | `sms.smsnetbd_api_key` |
 
 Create the tables. Run it again after each pull:
 

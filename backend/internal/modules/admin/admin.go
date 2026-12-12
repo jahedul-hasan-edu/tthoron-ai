@@ -23,6 +23,7 @@ import (
 	"tthoron/backend/internal/modules/credit"
 	"tthoron/backend/internal/modules/subscription"
 	"tthoron/backend/internal/pkg/apperr"
+	"tthoron/backend/internal/pkg/secretbox"
 	"tthoron/backend/internal/platform/db"
 	"tthoron/backend/internal/platform/httpx"
 	"tthoron/backend/internal/platform/redisx"
@@ -39,11 +40,13 @@ type Service struct {
 	log     *slog.Logger
 	pub     ed25519.PublicKey
 	actions map[string]action
+	keys    *secretbox.Box // seals provider API keys before they enter a payload; nil = PROVIDER_KEYS_KEY unset
 }
 
 func New(cfg config.Config, d *db.DB, r redisx.Store, au *auth.Service, cat *catalog.Service, crd *credit.Service, sub *subscription.Service, log *slog.Logger) *Service {
 	s := &Service{cfg: cfg, db: d, rdb: r, auth: au, cat: cat, crd: crd, sub: sub, log: log,
 		pub: cfg.Admin.Priv.Public().(ed25519.PublicKey)}
+	s.keys, _ = secretbox.New(cfg.Providers.KeysKey) // length validated by config
 	s.actions = s.registry()
 	return s
 }

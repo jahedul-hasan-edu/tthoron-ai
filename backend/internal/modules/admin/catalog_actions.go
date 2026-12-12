@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"tthoron/backend/internal/pkg/apperr"
+	"tthoron/backend/internal/pkg/secretbox"
 )
 
 // opt is a JSON field that distinguishes "absent" (leave as is) from null (clear) and a value.
@@ -83,7 +84,12 @@ type (
 		Create     bool   `json:"create"`
 		Name       string `json:"name"`
 		BaseURL    string `json:"base_url"`
-		APIKeyEnv  string `json:"api_key_env"`
+		// APIKey is the plaintext key as typed in the console. The HTTP handler seals it into
+		// APIKeyEnc and clears it before the action is submitted, so plaintext never reaches the
+		// payload, the approvals table or the audit log.
+		APIKey      string `json:"api_key,omitempty"`
+		APIKeyEnc   []byte `json:"api_key_enc,omitempty"`   // sealed (secretbox, label provider:<id>); audit-redacted
+		ClearAPIKey bool   `json:"clear_api_key,omitempty"` // drop the stored key (the provider stops working)
 	}
 	PromptP struct {
 		CategoryID   string `json:"category_id"`
@@ -98,7 +104,6 @@ type (
 var (
 	slugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`)
 	catRe    = regexp.MustCompile(`^[a-z0-9_]{2,40}$`)
-	envRe    = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 	modes    = []string{"text", "image", "video"}
 	efforts  = []string{"none", "minimal", "low", "medium", "high"}
 	tiers    = []string{"lite", "standard", "frontier"}
@@ -242,18 +247,33 @@ func (s *Service) catalogActions(m map[string]action) {
 				return nil, errField("provider ID: 2–64 lowercase letters, digits, dot, dash or underscore")
 			case strings.TrimSpace(p.Name) == "":
 				return nil, errField("provider name is required")
-			case !validURL(p.BaseURL):
-				return nil, errField("base URL must be an http(s) URL")
-			case p.APIKeyEnv != "" && !envRe.MatchString(p.APIKeyEnv):
-				return nil, errField("API key env var: uppercase letters, digits and underscores, e.g. TOGETHER_API_KEY")
+			case p.BaseURL == "" || !validURL(p.BaseURL):
+				return nil, errField("base URL is required and must be an http(s) URL")
+			case p.APIKey != "": // defence in depth: only sealed keys may be stored
+				return nil, apperr.New(apperr.Internal, "provider key was not sealed")
+			}
+			if len(p.APIKeyEnc) > 0 { // reject anything that is not a key sealed for this provider
+				if _, err := s.keys.Open(p.APIKeyEnc, secretbox.ProviderLabel(p.ProviderID)); err != nil {
+					return nil, errField("API key could not be stored, enter it again")
+				}
+			}
+			enc := any(nil)
+			if len(p.APIKeyEnc) > 0 {
+				enc = p.APIKeyEnc
 			}
 			if p.Create {
-				return nil, s.db.Conn(ctx).Exec(`INSERT INTO app.providers (id, name, base_url, api_key_env) VALUES (?, ?, ?, ?)`,
-					p.ProviderID, strings.TrimSpace(p.Name), p.BaseURL, p.APIKeyEnv).Error
+				return nil, s.db.Conn(ctx).Exec(`INSERT INTO app.providers (id, name, base_url, api_key_enc) VALUES (?, ?, ?, ?)`,
+					p.ProviderID, strings.TrimSpace(p.Name), p.BaseURL, enc).Error
 			}
-			return nil, s.exec(ctx, `UPDATE app.providers SET name = ?, base_url = ?, api_key_env = ? WHERE id = ?`,
-				strings.TrimSpace(p.Name), p.BaseURL, p.APIKeyEnv, p.ProviderID)
-		}}
+			q, args := `UPDATE app.providers SET name = ?, base_url = ?`, []any{strings.TrimSpace(p.Name), p.BaseURL}
+			switch {
+			case enc != nil:
+				q, args = q+`, api_key_enc = ?`, append(args, enc)
+			case p.ClearAPIKey:
+				q += `, api_key_enc = NULL`
+			}
+			return nil, s.exec(ctx, q+` WHERE id = ?`, append(args, p.ProviderID)...)
+		}, Secret: []string{"api_key_enc"}}
 
 	m["prompts.upsert"] = action{Perm: PermCatalogWrite,
 		Target: target("prompt_category", func(p PromptP) string { return p.CategoryID }),
@@ -305,4 +325,28 @@ func (s *Service) prompts(c *gin.Context, _ *Actor) (any, error) {
 		FROM app.prompt_categories p`, idText: true, sort: "sort", asc: true, cols: []col{
 		txt("id").searchable(), txt("name").searchable(), txt("system_prompt").searchable().noSort(), boo("active"), num("sort"), num("conversations"),
 	}})
+}
+
+// sealProviderKey runs in the HTTP handler, before submit: it seals a typed API key for this provider
+// and clears the plaintext, so only ciphertext can enter the action payload. A ciphertext sent by the
+// client is ignored: only the server seals.
+func (s *Service) sealProviderKey(p *ProviderP) error {
+	p.APIKeyEnc = nil
+	k := strings.TrimSpace(p.APIKey)
+	p.APIKey = ""
+	if k == "" {
+		return nil
+	}
+	if len(k) < 8 || len(k) > 4096 || strings.ContainsFunc(k, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return errField("API key: 8–4096 characters, no spaces or line breaks")
+	}
+	if s.keys == nil {
+		return errField("Storing API keys is off on this server: set providers.keys_key in APP_CONFIG (go run ./cmd/keygen) and restart the API")
+	}
+	enc, err := s.keys.Seal([]byte(k), secretbox.ProviderLabel(p.ProviderID))
+	if err != nil {
+		return err
+	}
+	p.APIKeyEnc, p.ClearAPIKey = enc, false
+	return nil
 }

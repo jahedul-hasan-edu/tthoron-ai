@@ -73,7 +73,7 @@ export function UserForm({ user, onClose, onDone }: { user?: UserRow; onClose: (
         {edit && (
           <Col xs={24} sm={12}>
             <Form.Item name="device_id" label="Primary device">
-              <Select loading={devices.loading} options={[{ value: '', label: 'None' }, ...(devices.data?.items ?? [])
+              <Select options={[{ value: '', label: 'None' }, ...(devices.data?.items ?? [])
                 .filter((d) => d.is_active || d.id === user.device_id)
                 .map((d) => ({ value: d.id, label: `${platformName(d.platform)} · ${d.device_id}${d.is_active ? '' : ' (inactive)'}` }))]} />
             </Form.Item>

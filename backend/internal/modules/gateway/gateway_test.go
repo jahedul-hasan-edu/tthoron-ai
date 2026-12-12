@@ -4,6 +4,8 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+
+	"tthoron/backend/internal/pkg/secretbox"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -31,19 +33,34 @@ func TestBodyAppliesOnlySetSettings(t *testing.T) {
 }
 
 func TestProviderResolution(t *testing.T) {
-	env := map[string]string{"TOGETHER_API_KEY": "k"}
-	g := &Gateway{defaults: map[string]string{"openrouter": "https://or"}, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		getenv: func(k string) string { return env[k] }}
+	k := make([]byte, 32)
+	k[0] = 7
+	box, _ := secretbox.New(k)
+	sealed, _ := box.Seal([]byte("sk-stored"), secretbox.ProviderLabel("together"))
+	g := &Gateway{log: slog.New(slog.NewTextHandler(io.Discard, nil)), keys: box}
+	req := Request{Upstream: "together", BaseURL: "https://api.together.xyz/v1", KeyEnc: sealed}
 
-	p, err := g.provider(Request{Upstream: "together", BaseURL: "https://api.together.xyz/v1", KeyEnv: "TOGETHER_API_KEY"})
-	if c, ok := p.(*openAICompat); err != nil || !ok || c.base != "https://api.together.xyz/v1" || c.key != "k" {
-		t.Fatalf("admin-added provider: %v %v", p, err)
+	if p, err := g.provider(req); err != nil || p.(*openAICompat).key != "sk-stored" || p.(*openAICompat).base != "https://api.together.xyz/v1" {
+		t.Fatalf("stored key not used: %v %v", p, err)
 	}
-	if _, err := g.provider(Request{Upstream: "openrouter", KeyEnv: "OPENROUTER_API_KEY"}); err == nil {
-		t.Fatal("prod without key must refuse")
+	// Missing pieces: a key sealed for another provider does not open; no key; no base URL.
+	for name, r := range map[string]Request{
+		"foreign key": {Upstream: "other", BaseURL: req.BaseURL, KeyEnc: sealed},
+		"no key":      {Upstream: "together", BaseURL: req.BaseURL},
+		"no base URL": {Upstream: "together", KeyEnc: sealed},
+	} {
+		g.local = false
+		if _, err := g.provider(r); err == nil {
+			t.Fatalf("%s: prod must refuse", name)
+		}
+		g.local = true
+		if p, _ := g.provider(r); p != (fake{}) {
+			t.Fatalf("%s: local should use the fake provider", name)
+		}
 	}
-	g.local = true
-	if p, _ := g.provider(Request{Upstream: "openrouter", KeyEnv: "OPENROUTER_API_KEY"}); p != (fake{}) {
-		t.Fatal("local without key should use the fake provider")
+	// No encryption key on this server: stored keys cannot be opened.
+	g.keys, g.local = nil, false
+	if _, err := g.provider(req); err == nil {
+		t.Fatal("no box: prod must refuse")
 	}
 }

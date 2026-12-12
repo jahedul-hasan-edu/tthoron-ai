@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"strings"
 	"time"
 
@@ -482,10 +481,16 @@ type subListRow struct {
 }
 
 func (s *Service) subscriptions(c *gin.Context, _ *Actor) (any, error) {
-	out, err := runList[subListRow](c, s.db, listing{from: `SELECT x.id, x.workspace_id, w.owner_id AS user_id,
+	q := `SELECT x.id, x.workspace_id, w.owner_id AS user_id,
 		COALESCE(u.email::text, u.phone_e164, '') AS user_contact, x.plan_id, x.status,
 		x.current_period_start, x.current_period_end, x.cancel_at_period_end, x.gateway, x.created_at
-		FROM app.subscriptions x JOIN app.workspaces w ON w.id = x.workspace_id JOIN app.users u ON u.id = w.owner_id`,
+		FROM app.subscriptions x JOIN app.workspaces w ON w.id = x.workspace_id JOIN app.users u ON u.id = w.owner_id`
+	var args []any
+	if v := c.Query("user_id"); v != "" {
+		q += ` WHERE w.owner_id::text = ?`
+		args = append(args, v)
+	}
+	out, err := runList[subListRow](c, s.db, listing{from: q, args: args,
 		sort: "created_at", cols: []col{
 			txt("id").searchable().noSort(), txt("user_id"), txt("workspace_id"), txt("plan_id"), txt("status"),
 			tim("current_period_start"), tim("current_period_end"), boo("cancel_at_period_end"), txt("gateway"), tim("created_at"),
@@ -566,17 +571,15 @@ func (s *Service) providers(c *gin.Context, _ *Actor) (any, error) {
 		Status    string `json:"status"`
 		Models    int    `json:"models"`
 		BaseURL   string `json:"base_url"`
-		APIKeyEnv string `json:"api_key_env"`
-		KeySet    bool   `json:"key_set"` // whether the named env var is set on this server (the value is never shown)
+		KeyStored bool   `json:"key_stored"` // an encrypted key is stored (neither it nor its ciphertext is ever returned)
 	}
-	out, err := runList[row](c, s.db, listing{from: `SELECT p.id, p.name, p.status, p.base_url, p.api_key_env,
+	out, err := runList[row](c, s.db, listing{from: `SELECT p.id, p.name, p.status, p.base_url,
+		(p.api_key_enc IS NOT NULL) AS key_stored,
 		(SELECT count(*) FROM app.models m WHERE m.provider_id = p.id) AS models
 		FROM app.providers p`, idText: true, sort: "id", asc: true, cols: []col{
-		txt("id").searchable(), txt("name").searchable(), txt("status"), num("models"), txt("base_url").searchable(), txt("api_key_env").searchable(),
+		txt("id").searchable(), txt("name").searchable(), txt("status"), num("models"), txt("base_url").searchable(),
+		boo("key_stored"),
 	}})
-	for i := range out.Items {
-		out.Items[i].KeySet = out.Items[i].APIKeyEnv != "" && os.Getenv(out.Items[i].APIKeyEnv) != ""
-	}
 	return out, err
 }
 

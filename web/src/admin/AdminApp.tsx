@@ -10,7 +10,7 @@ import {
   LogoutOutlined, MenuOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined,
 } from '@ant-design/icons'
 import { aapi, adminToken, apost, onAdminAuth, setAdminToken, type Me, type Page } from './api'
-import { AdminCtx, errText } from './ui'
+import { AdminCtx, PageLoader, errText } from './ui'
 import Overview from './pages/Overview'
 import Users, { UserDetail } from './pages/Users'
 import { Payments, Subscriptions } from './pages/Billing'
@@ -173,6 +173,7 @@ function Console() {
             {userMenu}
           </Layout.Header>
           <Layout.Content style={{ padding: wide ? 24 : 12, maxWidth: 1440, width: '100%', margin: '0 auto' }}>
+            <PageLoader>
             <Routes>
               <Route index element={ctx.can('overview:read') ? <Overview /> : <Navigate to={nav[0]?.to ?? '/'} replace />} />
               <Route path="users" element={<Users />} />
@@ -188,6 +189,7 @@ function Console() {
               <Route path="admins" element={<Admins />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>
+            </PageLoader>
           </Layout.Content>
         </Layout>
       </Layout>

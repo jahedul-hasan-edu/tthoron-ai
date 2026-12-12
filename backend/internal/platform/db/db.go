@@ -36,7 +36,7 @@ type DB struct {
 func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*DB, error) {
 	pc, err := pgxpool.ParseConfig(cfg.DB.DSN)
 	if err != nil {
-		return nil, fmt.Errorf("parse DB_DSN: %w", err)
+		return nil, fmt.Errorf("parse db.dsn: %w", err)
 	}
 	pc.MaxConns = cfg.DB.MaxConns
 	pc.MinConns = 1
@@ -163,6 +163,10 @@ func (d *DB) EnsurePartitions(ctx context.Context) error {
 		sql := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS app.%s PARTITION OF app.usage_events FOR VALUES FROM ('%s') TO ('%s')`,
 			name, from.Format(time.RFC3339), to.Format(time.RFC3339))
 		if _, err := d.Pool.Exec(ctx, sql); err != nil {
+			return err
+		}
+		// A partition does not inherit its parent's RLS flag (see migration 0010).
+		if _, err := d.Pool.Exec(ctx, fmt.Sprintf(`ALTER TABLE app.%s ENABLE ROW LEVEL SECURITY`, name)); err != nil {
 			return err
 		}
 	}

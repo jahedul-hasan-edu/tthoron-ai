@@ -61,7 +61,7 @@ export default function Settings() {
             ]} />
         </Col>
         <Col xs={24} lg={9}>
-          <Card size="small" title="Clients" loading={settings.loading && !settings.data}>
+          <Card size="small" title="Clients">{settings.data && (<>
             <Descriptions size="small" column={1} items={[
               { key: 'v', label: 'Minimum app version', children: <Space><Mono>{minVer}</Mono>{edit && <Button size="small" type="link" icon={<EditOutlined />} onClick={() => setDlg({ k: 'ver' })}>Change</Button>}</Space> },
               ...Object.entries(gateways).map(([g, on]) => ({
@@ -70,7 +70,7 @@ export default function Settings() {
               })),
             ]} />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>Older Android builds are asked to update. Real gateway adapters (SSLCommerz, bKash, Nagad) are not built yet.</Typography.Text>
-          </Card>
+          </>)}</Card>
         </Col>
       </Row>
 

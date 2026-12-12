@@ -6,7 +6,7 @@ import {
 import { FilterFilled, LeftOutlined, MoreOutlined, ReloadOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { aapi, type Filter, type FilterOp, type Page } from './api'
-import { errText } from './ui'
+import { errText, useBusy } from './ui'
 
 // Server-side table: every sort, search, filter and page is a request to the admin API, which
 // pages with keyset cursors (backend admin/listing.go). Nothing is sorted or filtered in the browser.
@@ -175,6 +175,7 @@ export function DataTable<T extends object>({
   const [page, setPage] = useState<Page<T> | null>(null)
   const [total, setTotal] = useState<number | undefined>()
   const [loading, setLoading] = useState(false)
+  useBusy(loading)
   const { message } = App.useApp()
   const [openFilter, setOpenFilter] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
@@ -294,7 +295,7 @@ export function DataTable<T extends object>({
         )}
         <span style={{ flex: 1 }} />
         <Tooltip title="Refresh">
-          <Button icon={<ReloadOutlined />} onClick={() => setTick((t) => t + 1)} loading={loading} aria-label="Refresh" />
+          <Button icon={<ReloadOutlined />} onClick={() => setTick((t) => t + 1)} disabled={loading} aria-label="Refresh" />
         </Tooltip>
         {toolbar}
       </Flex>
@@ -316,10 +317,9 @@ export function DataTable<T extends object>({
         rowKey={rowKey as string}
         columns={antCols}
         dataSource={items}
-        loading={loading}
         pagination={false}
         scroll={{ x: 'max-content' }}
-        locale={{ emptyText: empty ?? (filterList.length || q ? 'No rows match these filters.' : 'Nothing here yet.') }}
+        locale={{ emptyText: loading ? ' ' : empty ?? (filterList.length || q ? 'No rows match these filters.' : 'Nothing here yet.') }}
         onChange={(_, __, sorter) => {
           const s = Array.isArray(sorter) ? sorter[0] : sorter
           setSort(s?.order ? { field: String(s.columnKey as Key), order: s.order === 'ascend' ? 'asc' : 'desc' } : null)

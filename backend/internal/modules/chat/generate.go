@@ -372,7 +372,7 @@ func (s *Service) gatewayRequest(pr prepared) gateway.Request {
 	st := pr.model.Settings
 	return gateway.Request{Upstream: pr.model.ProviderID, ProviderModelID: pr.model.ProviderModelID,
 		Messages: pr.messages, MaxTokens: pr.maxOut, AllowedUpstream: pr.ent.Upstreams,
-		BaseURL: st.BaseURL, KeyEnv: st.KeyEnv, Temperature: st.Temperature, TopP: st.TopP, TopK: st.TopK,
+		BaseURL: st.BaseURL, KeyEnc: st.KeyEnc, Temperature: st.Temperature, TopP: st.TopP, TopK: st.TopK,
 		ReasoningEffort: st.ReasoningEffort}
 }
 

@@ -127,7 +127,9 @@ func (s *Service) registry() map[string]action {
 	m := map[string]action{}
 	s.catalogActions(m)
 	s.userActions(m)
+	s.subActions(m)
 	s.deleteActions(m)
+	s.planActions(m)
 
 	// ── Money ──
 	m["credits.adjust"] = action{Perm: PermCreditsAdjust,
