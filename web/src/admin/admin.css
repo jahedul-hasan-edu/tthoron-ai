@@ -10,17 +10,41 @@
 .admin-console .bars span { font-size: 11px; opacity: .65; }
 .admin-console .prompt-text { white-space: pre-wrap; max-width: 520px; }
 
-/* Form modals: tight, even rhythm. Modals render in a portal, so these hang off .fm, not .admin-console. */
-.fm .ant-modal-body { padding-top: 4px; }
+/* Form panels: tight, even rhythm. Panels render in a portal, so these hang off .fm, not .admin-console. */
 .fm .ant-form-item { margin-bottom: 10px; }
 .fm .ant-form-item .ant-form-item-label { padding-bottom: 2px; }
 .fm .ant-form-item .ant-form-item-label > label { height: auto; font-size: 13px; }
 .fm .ant-form-item-explain, .fm .ant-form-item-extra { min-height: 0; font-size: 12px; line-height: 1.4; }
 .fm .ant-form-item-extra { padding-top: 2px; }
-.fm .fm-note { margin-bottom: 10px; padding: 6px 10px; font-size: 13px; }
 .fm .fm-sec { margin: 2px 0 6px; padding-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
   color: var(--ant-color-text-tertiary, rgba(0,0,0,.45)); border-bottom: 1px solid var(--ant-color-split, rgba(5,5,5,.06)); }
 .fm .ant-row > .ant-col > .ant-form-item { margin-bottom: 10px; }
 .fm .fm-inline-switch .ant-form-item-control-input { min-height: 32px; }
 .fm .ant-form-item-label > label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .fm .fm-req { margin-left: 3px; color: var(--ant-color-error, #ff4d4f); }
+
+/* Right-side panels (.dr). Header and footer are visibly distinct from the body and tinted by tone. */
+.dr { --dr-accent: var(--ant-color-primary, #2b3a67); --dr-tint: var(--ant-color-primary-bg, rgba(43,58,103,.08)); }
+.dr.dr-danger { --dr-accent: var(--ant-color-error, #ff4d4f); --dr-tint: var(--ant-color-error-bg, rgba(255,77,79,.08)); }
+.dr.dr-dual { --dr-accent: var(--ant-color-warning, #faad14); --dr-tint: var(--ant-color-warning-bg, rgba(250,173,20,.1)); }
+.dr.dr-view { --dr-accent: var(--ant-color-text-tertiary, #8c8c8c); --dr-tint: var(--ant-color-fill-quaternary, rgba(0,0,0,.02)); }
+.dr .ant-drawer-header { background: var(--dr-tint); border-bottom: 1px solid var(--ant-color-border-secondary, #f0f0f0);
+  box-shadow: inset 4px 0 0 var(--dr-accent); padding: 14px 20px; }
+.dr .ant-drawer-header-title { flex-direction: row-reverse; gap: 8px; align-items: flex-start; }
+.dr .ant-drawer-close { margin: 2px 0 0 0; }
+.dr .dr-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px;
+  background: var(--dr-accent); color: #fff; font-size: 16px; }
+.dr .dr-title { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.dr .dr-sub { margin-top: 2px; font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--ant-color-text-secondary, rgba(0,0,0,.65)); }
+.dr .ant-drawer-body { padding: 16px 20px; }
+.dr .ant-drawer-footer { background: var(--ant-color-fill-tertiary, rgba(0,0,0,.04)); border-top: 1px solid var(--ant-color-border-secondary, #f0f0f0); padding: 10px 20px; }
+.dr .dr-foot-note { margin-right: auto; font-size: 12px; color: var(--ant-color-text-tertiary, rgba(0,0,0,.45)); }
+.dr.dr-dual .dr-foot-note { color: var(--ant-color-warning-text, #d48806); }
+
+/* Toasts: bottom-centre snackbar. antd's message only places at the top, so flip its stack:
+   the list sits 24px above the bottom edge and notices stack upward (newest at the bottom). */
+.ant-message.ant-message-top { top: auto; bottom: 24px; height: auto; }
+.ant-message.ant-message-top .ant-message-notice { top: auto; bottom: var(--notification-y, 0); transform-origin: center top; }
+.ant-message.ant-message-top .ant-message-notice.ant-message-fade-appear-start,
+.ant-message.ant-message-top .ant-message-notice.ant-message-fade-enter-start { transform: translate3d(-50%, 100%, 0); }
+.ant-message.ant-message-top .ant-message-notice.ant-message-fade-leave-active { transform: translate3d(-50%, 64px, 0); }

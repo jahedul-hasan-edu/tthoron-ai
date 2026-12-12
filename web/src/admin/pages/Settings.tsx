@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Col, Descriptions, Form, Input, Row, Space, Switch, Tag, Typography } from 'antd'
+import { Button, Card, Col, Descriptions, Form, Input, Row, Space, Switch, Tag, Typography } from 'antd'
 import { EditOutlined, EyeOutlined, PoweroffOutlined } from '@ant-design/icons'
 import { aput, when, type Mutation } from '../api'
 import { DataTable, type DCol } from '../DataTable'
@@ -118,7 +118,6 @@ export default function Settings() {
           </Form.Item>
         </FormModal>
       )}
-      {settings.error && <Alert type="error" showIcon title={settings.error} style={{ marginTop: 16 }} />}
     </>
   )
 }

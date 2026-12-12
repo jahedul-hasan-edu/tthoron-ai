@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
-import { Alert, Card, Col, Row, Skeleton, Table, Typography } from 'antd'
+import { Badge, Button, Card, Col, Row, Skeleton, Table, Typography } from 'antd'
 import { credits, taka } from '../../api'
 import { qs, when } from '../api'
-import { Mono, PageHead, Stat, Status, useAdmin, useLoad } from '../ui'
+import { LoadFailed, Mono, PageHead, Stat, Status, useAdmin, useLoad } from '../ui'
 
 type O = {
   users: number; new_users_7d: number; active_users_7d: number
@@ -16,22 +16,25 @@ type AuditRow = { id: string; created_at: string; actor_email: string; action: s
 
 export default function Overview() {
   const { can } = useAdmin()
-  const { data: o, error } = useLoad<O>('/overview')
+  const { data: o, error, reload } = useLoad<O>('/overview')
   const now = new Date()
   const from = new Date(now.getTime() - 7 * 86400e3).toISOString().replace(/\.\d+Z$/, 'Z')
   const to = new Date(now.getTime() + 60e3).toISOString().replace(/\.\d+Z$/, 'Z')
   const audit = useLoad<{ items: AuditRow[] }>(can('audit:read') ? '/audit' + qs({ from, to, limit: 8 }) : null)
-  if (error) return <Alert type="error" showIcon title={error} />
+  if (error && !o) return <LoadFailed error={error} retry={reload} />
   if (!o) return <Skeleton active />
   const peak = Math.max(1, ...o.trend.map((d) => d.generations))
   const errRate = o.generations_24h ? (o.failed_24h / o.generations_24h) * 100 : 0
   return (
     <>
-      <PageHead title="Overview" sub={`Last 30 days unless noted. Updated ${when(new Date().toISOString())}.`} />
-      {(o.pending_approvals > 0 || o.failed_approvals > 0) && (
-        <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-          message={<Link to="/admin/approvals">{o.pending_approvals} request{o.pending_approvals === 1 ? '' : 's'} waiting for approval{o.failed_approvals > 0 && ` · ${o.failed_approvals} failed to execute`} →</Link>} />
-      )}
+      <PageHead title="Overview" sub={`Last 30 days unless noted. Updated ${when(new Date().toISOString())}.`}
+        extra={(o.pending_approvals > 0 || o.failed_approvals > 0) && (
+          <Link to="/admin/approvals">
+            <Badge count={o.pending_approvals + o.failed_approvals} size="small">
+              <Button>{o.pending_approvals} waiting for approval{o.failed_approvals > 0 && ` · ${o.failed_approvals} failed`}</Button>
+            </Badge>
+          </Link>
+        )} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}><Stat label="Users" value={o.users.toLocaleString('en-IN')} hint={`+${o.new_users_7d} this week · ${o.active_users_7d} active`} /></Col>
         <Col xs={12} lg={6}><Stat label="Revenue" value={taka(o.revenue_30d_poisha)} hint={`${o.payments_30d} payments · fees ${taka(o.fees_30d_poisha)}`} /></Col>

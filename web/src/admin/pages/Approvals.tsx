@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Form, Input, Space, Typography } from 'antd'
+import { Button, Form, Input, Space, Typography } from 'antd'
 import { CheckOutlined, CloseOutlined, EyeOutlined, RedoOutlined } from '@ant-design/icons'
 import { credits, taka } from '../../api'
 import { apost, when, type Mutation } from '../api'
@@ -69,6 +69,7 @@ export default function Approvals() {
         ]} />
       {dlg?.k === 'view' && (
         <ViewModal title={actionLabel[dlg.a.action] ?? dlg.a.action} width={720} onClose={close}
+          sub={dlg.a.requested_by === me.id && ['pending', 'failed'].includes(dlg.a.status) ? 'You requested this. Another admin must decide it.' : undefined}
           footer={<Space>
             {decidable(dlg.a, 'reject') && <Button danger icon={<CloseOutlined />} onClick={() => setDlg({ k: 'reject', a: dlg.a })}>Reject…</Button>}
             {decidable(dlg.a, 'approve') && <Button type="primary" icon={<CheckOutlined />} onClick={() => setDlg({ k: 'approve', a: dlg.a })}>Approve…</Button>}
@@ -82,13 +83,9 @@ export default function Approvals() {
             { label: 'Decision', value: dlg.a.decider_email ? <>{dlg.a.status === 'rejected' ? 'Rejected' : 'Approved'} by {dlg.a.decider_email} · {when(dlg.a.decided_at)}{dlg.a.decision_note && ` · “${dlg.a.decision_note}”`}</> : '—' },
             { label: 'Executed', value: when(dlg.a.executed_at) },
             { label: 'Expires', value: when(dlg.a.expires_at) },
+            ...(dlg.a.error ? [{ label: 'Execution error', value: <Typography.Text type="danger">{dlg.a.error}</Typography.Text> }] : []),
             { label: 'Payload', value: <Json v={dlg.a.payload} /> },
-          ]}>
-          {dlg.a.error && <Alert type="error" showIcon title={`Execution failed: ${dlg.a.error}`} style={{ marginTop: 12 }} />}
-          {dlg.a.requested_by === me.id && ['pending', 'failed'].includes(dlg.a.status) && (
-            <Alert type="info" showIcon title="You requested this. Another admin must decide it." style={{ marginTop: 12 }} />
-          )}
-        </ViewModal>
+          ]} />
       )}
       {dlg && dlg.k !== 'view' && (
         <FormModal<{ note: string }> reason={false} danger={dlg.k === 'reject'}

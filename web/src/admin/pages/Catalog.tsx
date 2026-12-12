@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Checkbox, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
+import { Button, Card, Checkbox, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd'
 import {
   CheckCircleOutlined, DeleteOutlined, DollarOutlined, EditOutlined, EyeOutlined, PlusOutlined, StopOutlined, WarningOutlined,
 } from '@ant-design/icons'
@@ -293,7 +293,7 @@ function Prompts() {
   ]
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-      <Alert type="info" showIcon title={<>The <b>General</b> prompt goes to every chat. A conversation's category prompt is added after it. Users pick a category in the apps; turning one off hides it and stops its prompt.</>} />
+      <Typography.Text type="secondary">The <b>General</b> prompt goes to every chat. A conversation's category prompt is added after it. Users pick a category in the apps; turning one off hides it and stops its prompt.</Typography.Text>
       <DataTable<Prompt> path="/catalog/prompts" columns={cols} reload={reload} searchPlaceholder="Category or prompt text"
         onRow={(p) => setDlg({ k: 'view', p })}
         toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>New category</Button>}
@@ -526,7 +526,7 @@ function Providers() {
   ]
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-      <Alert type="info" showIcon title={<>Any OpenAI-compatible API works. API keys stay in the server's environment: name the variable here, set its value in the server's <Mono>.env</Mono>. New providers must also be added to a plan's <Mono>upstreams</Mono> before its users can reach them.</>} />
+      <Typography.Text type="secondary">Any OpenAI-compatible API works. API keys stay in the server's environment: name the variable here, set its value in the server's <Mono>.env</Mono>. New providers must also be added to a plan's <Mono>upstreams</Mono> before its users can reach them.</Typography.Text>
       <DataTable<Provider> path="/catalog/providers" columns={cols} reload={reload} searchPlaceholder="Provider, URL or key variable" onRow={(p) => setDlg({ k: 'view', p })}
         toolbar={write && <Button type="primary" icon={<PlusOutlined />} onClick={() => setDlg({ k: 'new' })}>Add provider</Button>}
         actions={(p) => [
@@ -582,9 +582,9 @@ function ProviderForm({ p, onClose, onDone }: { p: Provider | null; onClose: () 
           </Form.Item>
         </Col>
         <Col span={12}><Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item></Col>
-        <Col xs={24} sm={14}><Form.Item name="base_url" label="Base URL" tooltip="Blank uses the server default" rules={[{ type: 'url' }]}><Input className="mono" placeholder="https://api.together.xyz/v1" /></Form.Item></Col>
-        <Col xs={24} sm={10}>
-          <Form.Item name="api_key_env" label="API key env variable" normalize={(v: string) => v.toUpperCase().replace(/[^A-Z0-9_]/g, '')}>
+        <Col span={24}><Form.Item name="base_url" label="Base URL" tooltip="Blank uses the server default" rules={[{ type: 'url' }]}><Input className="mono" placeholder="https://api.together.xyz/v1" /></Form.Item></Col>
+        <Col span={24}>
+          <Form.Item name="api_key_env" label="API key environment variable" normalize={(v: string) => v.toUpperCase().replace(/[^A-Z0-9_]/g, '')}>
             <Input className="mono" placeholder="TOGETHER_API_KEY" />
           </Form.Item>
         </Col>

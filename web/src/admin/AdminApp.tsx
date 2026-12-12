@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import QRCode from 'qrcode'
 import {
-  Alert, App as AntApp, Avatar, Badge, Button, Card, ConfigProvider, Drawer, Dropdown, Flex, Form, Grid, Input, Layout, Menu, Result,
+  App as AntApp, Avatar, Badge, Button, Card, ConfigProvider, Drawer, Dropdown, Flex, Form, Grid, Input, Layout, Menu, Result,
   Spin, Steps, Tag, Typography, theme,
 } from 'antd'
 import {
@@ -202,15 +202,14 @@ function AdminSignIn() {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { message } = AntApp.useApp()
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
-    setError('')
     try {
       await fn()
     } catch (e) {
-      setError(errText(e))
+      message.error({ content: errText(e), key: 'signin', duration: 6 })
     } finally {
       setBusy(false)
     }
@@ -254,8 +253,8 @@ function AdminSignIn() {
           {step.k === 'otp' && (
             <>
               <Typography.Paragraph type="secondary">If {email} is an admin account, a 6-digit code is on its way.</Typography.Paragraph>
-              {step.dev && <Alert type="info" showIcon style={{ marginBottom: 16 }} title={<>Development: your code is <b style={{ fontFamily: 'var(--font-mono)' }}>{step.dev}</b></>} />}
-              <Form.Item label="Email code">
+              <Form.Item label="Email code"
+                extra={step.dev && <>Development: your code is <b style={{ fontFamily: 'var(--font-mono)' }}>{step.dev}</b></>}>
                 <Input.OTP length={6} value={code} onChange={setCode} autoFocus size="large" formatter={(s) => s.replace(/\D/g, '')} />
               </Form.Item>
             </>
@@ -278,12 +277,11 @@ function AdminSignIn() {
               </Form.Item>
             </>
           )}
-          {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
           <Button type="primary" htmlType="submit" block size="large" loading={busy} disabled={step.k === 'email' ? !email : code.length !== 6}>
             {step.k === 'email' ? 'Send code' : step.k === 'otp' ? 'Continue' : step.qr ? 'Verify and finish setup' : 'Sign in'}
           </Button>
           {step.k !== 'email' && (
-            <Button type="link" block onClick={() => { setStep({ k: 'email' }); setCode(''); setError('') }}>Start over</Button>
+            <Button type="link" block onClick={() => { setStep({ k: 'email' }); setCode('') }}>Start over</Button>
           )}
           <Flex justify="center" style={{ marginTop: 8 }}><Link to="/">Back to Tthoron AI</Link></Flex>
         </Form>

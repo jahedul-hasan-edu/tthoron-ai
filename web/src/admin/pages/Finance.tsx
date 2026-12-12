@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Col, DatePicker, Form, InputNumber, Row, Segmented, Skeleton, Space, Table, Typography } from 'antd'
+import { App, Button, Card, Col, DatePicker, Form, InputNumber, Row, Segmented, Skeleton, Space, Table, Typography } from 'antd'
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { credits, taka } from '../../api'
 import { adelete, aput, qs, short, when, type Mutation } from '../api'
 import { DataTable, type DCol } from '../DataTable'
-import { FormModal, Mono, PageHead, Stat, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
+import { FormModal, LoadFailed, Mono, PageHead, Stat, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
 import { opts } from './Users'
 
 type R = '7d' | '30d' | '90d'
@@ -40,6 +40,11 @@ export function Finance() {
   const { can } = useAdmin()
   const [r, setR] = useState<R>('30d')
   const { data: m, error } = useLoad<Margin>('/finance/margin' + qs({ range: r }))
+  const { message } = App.useApp()
+  const noFx = !!m && !m.fx_day
+  useEffect(() => {
+    if (noFx) message.warning({ content: "No FX rate recorded yet, so provider costs show as ৳0. Record today's rate below.", key: 'no-fx', duration: 8 })
+  }, [noFx, message])
   const [fxKey, bumpFx] = useReload()
   const [infKey, bumpInf] = useReload()
   const [dlg, setDlg] = useState<null | { k: 'fx'; f?: FX } | { k: 'infra'; i?: Infra } | { k: 'fx-view' | 'fx-del'; f: FX } | { k: 'inf-del'; i: Infra }>(null)
@@ -60,10 +65,8 @@ export function Finance() {
     <>
       <PageHead title="Finance" extra={<RangePick r={r} set={setR} />}
         sub="Margin = credit value at ৳1 = 10 credits, minus provider cost at the effective USD→BDT rate plus the OpenRouter fee. Net also subtracts gateway fees and infrastructure." />
-      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
-      {!m ? <Skeleton active /> : (
+      {!m ? (error ? <LoadFailed error={error} /> : <Skeleton active />) : (
         <>
-          {!m.fx_day && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="No FX rate recorded yet, so provider costs show as ৳0. Record today's rate below." />}
           <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
             <Col xs={12} lg={6}><Stat label="Payments" value={taka(m.totals.gross_payments_poisha)} hint={`fees ${taka(m.totals.gateway_fees_poisha)}`} /></Col>
             <Col xs={12} lg={6}><Stat label="Credits used (value)" value={taka(m.totals.credit_value_poisha)} /></Col>
@@ -185,10 +188,9 @@ export function UsagePage() {
   return (
     <>
       <PageHead title="Usage" sub="Platform-wide generations. Prompts and replies are never shown." extra={<RangePick r={r} set={setR} />} />
-      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} lg={14}>
-          <Card size="small" title="Credits per day" loading={!data}>
+          <Card size="small" title="Credits per day" loading={!data && !error}>
             <div className="bars">
               {data?.by_day.map((d) => (
                 <div key={d.key} title={`${d.key}: ${credits(d.credits_mc)} credits, ${d.generations} generations`}>
@@ -201,7 +203,7 @@ export function UsagePage() {
           </Card>
         </Col>
         <Col xs={24} lg={10}>
-          <Card size="small" title="By mode" loading={!data}>
+          <Card size="small" title="By mode" loading={!data && !error}>
             <Table size="small" rowKey="key" pagination={false} dataSource={data?.by_mode ?? []} columns={[
               { title: 'Mode', dataIndex: 'key' },
               { title: 'Generations', dataIndex: 'generations', align: 'right' },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
 import {
-  Alert, Button, Card, DatePicker, Dropdown, Flex, Input, InputNumber, Radio, Select, Space, Table, Tag, Tooltip, Typography,
+  App, Button, Card, DatePicker, Dropdown, Flex, Input, InputNumber, Radio, Select, Space, Table, Tag, Tooltip, Typography,
   type TableColumnType,
 } from 'antd'
 import { FilterFilled, LeftOutlined, MoreOutlined, ReloadOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons'
@@ -175,7 +175,7 @@ export function DataTable<T extends object>({
   const [page, setPage] = useState<Page<T> | null>(null)
   const [total, setTotal] = useState<number | undefined>()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const { message } = App.useApp()
   const [openFilter, setOpenFilter] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
 
@@ -201,19 +201,22 @@ export function DataTable<T extends object>({
   useEffect(() => {
     let live = true
     setLoading(true)
-    setError('')
     aapi<Page<T>>(path + (path.includes('?') ? '&' : '?') + query)
       .then((p) => {
         if (!live) return
         setPage(p)
         if (p.total !== undefined) setTotal(p.total)
       })
-      .catch((e) => live && setError(errText(e)))
+      .catch((e) => {
+        if (!live) return
+        const t = errText(e)
+        message.error({ content: t, key: 'table:' + t, duration: 6 })
+      })
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
-  }, [path, query, reload, tick])
+  }, [path, query, reload, tick, message])
 
   const setFilter = (key: string, f: Filter | null) => {
     setFilters((cur) => {
@@ -308,7 +311,6 @@ export function DataTable<T extends object>({
           <Button size="small" type="link" onClick={() => { setFilters({}); setQ(''); setTyped(''); restart() }}>Clear all</Button>
         </Flex>
       )}
-      {error && <Alert type="error" showIcon title={error} style={{ margin: '0 12px 12px' }} />}
       <Table<T>
         size={size}
         rowKey={rowKey as string}

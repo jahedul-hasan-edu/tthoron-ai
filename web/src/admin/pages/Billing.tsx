@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Alert, Button, Collapse, Form, InputNumber, Space, Spin, Tag, Typography } from 'antd'
+import { Button, Collapse, Form, InputNumber, Space, Spin, Tag, Typography } from 'antd'
 import { ClockCircleOutlined, EyeOutlined, RollbackOutlined, StopOutlined, UserOutlined } from '@ant-design/icons'
 import { credits, taka } from '../../api'
 import { apost, short, when, type Mutation } from '../api'
 import { DataTable, type DCol } from '../DataTable'
-import { FormModal, Json, Mono, PageHead, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
+import { FormModal, Json, LoadFailed, Mono, PageHead, Status, ViewModal, useAdmin, useLoad, useReload, useReport } from '../ui'
 import { PAY_STATUS, PLAN_OPTS, opts } from './Users'
 
 type Intent = {
@@ -59,7 +59,7 @@ export function Payments() {
 function PaymentView({ id, onClose, onRefund }: { id: string; onClose: () => void; onRefund: (p: Intent) => void }) {
   const { can } = useAdmin()
   const { data: d, error } = useLoad<Detail>('/payments/' + id)
-  if (!d) return <ViewModal title="Payment" onClose={onClose} items={[]}>{error ? <Alert type="error" title={error} /> : <Spin />}</ViewModal>
+  if (!d) return <ViewModal title="Payment" onClose={onClose} items={[]}>{error ? <LoadFailed error={error} /> : <Spin />}</ViewModal>
   const i = d.intent
   return (
     <ViewModal title={<>Payment · <Mono>{short(i.id)}</Mono></>} width={720} onClose={onClose}

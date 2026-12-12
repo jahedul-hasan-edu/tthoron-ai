@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Alert, App, Card, Descriptions, Flex, Form, Input, Modal, Statistic, Tag, Typography, type FormInstance } from 'antd'
+import { App, Button, Card, Descriptions, Drawer, Flex, Form, Input, Result, Statistic, Tag, Typography, type FormInstance } from 'antd'
+import { EditOutlined, ExclamationCircleOutlined, EyeOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { ApiError } from '../api'
 import { aapi, type Me, type Mutation } from './api'
 
@@ -35,6 +36,7 @@ export function useLoad<T>(path: string | null) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [n, setN] = useState(0)
+  const { message } = App.useApp()
   useEffect(() => {
     if (!path) return
     let live = true
@@ -42,12 +44,17 @@ export function useLoad<T>(path: string | null) {
     setLoading(true)
     aapi<T>(path)
       .then((d) => live && setData(d))
-      .catch((e) => live && setError(errText(e)))
+      .catch((e) => {
+        if (!live) return
+        const t = errText(e)
+        setError(t)
+        message.error({ content: t, key: 'load:' + t, duration: 6 })
+      })
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
-  }, [path, n])
+  }, [path, n, message])
   return { data, error, loading, reload: useCallback(() => setN((x) => x + 1), []) }
 }
 
@@ -64,9 +71,31 @@ export function PageHead({ title, sub, extra }: { title: ReactNode; sub?: ReactN
   )
 }
 
-// ── Modal form with a mandatory, audited reason ──
-// Every create / update / destructive action opens one of these (never a page). Children are
-// Form.Items; onSubmit gets their values plus the reason. Throwing shows the error in the modal.
+// ── Side panels ──
+// Every create / update / destructive action and every record view opens a panel that slides in from
+// the right (never a page, never a centred dialog). Header and footer are tinted by what the panel does:
+// edit (brand), danger (red), dual control (amber), view (neutral). Feedback goes to toasts, not banners.
+type Tone = 'edit' | 'danger' | 'dual' | 'view'
+const toneIcon: Record<Tone, ReactNode> = {
+  edit: <EditOutlined />, danger: <ExclamationCircleOutlined />, dual: <SafetyCertificateOutlined />, view: <EyeOutlined />,
+}
+
+function PanelHead({ tone, title, sub }: { tone: Tone; title: ReactNode; sub?: ReactNode }) {
+  return (
+    <Flex gap={12} align="flex-start">
+      <span className="dr-icon">{toneIcon[tone]}</span>
+      <div style={{ minWidth: 0 }}>
+        <div className="dr-title">{title}</div>
+        {sub && <div className="dr-sub">{sub}</div>}
+      </div>
+    </Flex>
+  )
+}
+
+const panelWidth = (w: number) => `min(${w}px, 100vw)`
+
+// Form panel with a mandatory, audited reason. Children are Form.Items; onSubmit gets their values
+// plus the reason. Throwing keeps the panel open and shows the error as a toast.
 export function FormModal<V extends object = Record<string, never>>({
   title, note, confirm = 'Save', danger, dual, width = 520, initialValues, children, onSubmit, onClose, reason = true, form: ext,
 }: {
@@ -85,49 +114,49 @@ export function FormModal<V extends object = Record<string, never>>({
 }) {
   const [own] = Form.useForm<V & { reason: string }>()
   const form = ext ?? own
+  const { message } = App.useApp()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const tone: Tone = danger ? 'danger' : dual ? 'dual' : 'edit'
   const ok = async () => {
     let values: V & { reason: string }
     try {
       values = await form.validateFields()
     } catch {
+      message.warning({ content: 'Check the highlighted fields.', key: 'form-invalid' })
       return
     }
     setBusy(true)
-    setError('')
     try {
       const { reason: r, ...rest } = values
       await onSubmit(rest as unknown as V, (r ?? '').trim())
       onClose()
     } catch (e) {
-      setError(errText(e))
+      message.error({ content: errText(e), key: 'form-error', duration: 6 })
     } finally {
       setBusy(false)
     }
   }
   return (
-    <Modal open title={title} width={width} onCancel={onClose} onOk={ok} mask={{ closable: false }} destroyOnHidden className="fm"
-      okText={dual ? 'Request approval' : confirm} okButtonProps={{ danger, loading: busy }}
-      footer={(_, { OkBtn, CancelBtn }) => (
+    <Drawer open placement="right" size={panelWidth(width)} onClose={onClose} mask={{ closable: false }} destroyOnHidden
+      className={`fm dr dr-${tone}`} title={<PanelHead tone={tone} title={title} sub={note} />}
+      footer={
         <Flex align="center" gap={8}>
-          {dual && <Typography.Text type="warning" style={{ fontSize: 12, marginRight: 'auto', textAlign: 'left' }}>Needs a second admin's approval.</Typography.Text>}
-          <Flex gap={8} style={{ marginLeft: 'auto' }}><CancelBtn /><OkBtn /></Flex>
+          <span className="dr-foot-note">{dual ? "Needs a second admin's approval" : reason ? 'Recorded in the audit log' : ''}</span>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="primary" danger={danger} loading={busy} onClick={ok}>{dual ? 'Request approval' : confirm}</Button>
         </Flex>
-      )}>
+      }>
       <Form form={form} layout="vertical" initialValues={initialValues as never} requiredMark={mark} onFinish={ok}>
-        {note && <Alert type={danger ? 'warning' : 'info'} showIcon title={note} className="fm-note" />}
         {children}
         {reason && (
           <Form.Item name="reason" label="Reason (audited)"
             rules={[{ required: true, whitespace: true, min: 3, message: 'Give a reason (it goes in the audit log).' }]}>
-            <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} maxLength={500} placeholder="Why are you doing this?" autoFocus={!children} />
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={500} placeholder="Why are you doing this?" autoFocus={!children} />
           </Form.Item>
         )}
-        {error && <Alert type="error" showIcon title={error} className="fm-note" />}
         <button type="submit" hidden />
       </Form>
-    </Modal>
+    </Drawer>
   )
 }
 
@@ -135,14 +164,15 @@ export function FormModal<V extends object = Record<string, never>>({
 const mark = (label: ReactNode, { required }: { required: boolean }) =>
   required ? <>{label}<span className="fm-req">*</span></> : label
 
-// Small section label inside a form modal (instead of a heading with big margins).
+// Small section label inside a form panel (instead of a heading with big margins).
 export function FormSection({ children }: { children: ReactNode }) {
   return <div className="fm-sec">{children}</div>
 }
 
-// ── Read-only record modal (the ⋮ → View action) ──
-export function ViewModal({ title, items, footer, onClose, width = 640, children }: {
+// ── Read-only record panel (the ⋮ → View action) ──
+export function ViewModal({ title, sub, items, footer, onClose, width = 640, children }: {
   title: ReactNode
+  sub?: ReactNode
   items: { label: ReactNode; value: ReactNode; span?: number }[]
   footer?: ReactNode
   onClose: () => void
@@ -150,12 +180,27 @@ export function ViewModal({ title, items, footer, onClose, width = 640, children
   children?: ReactNode
 }) {
   return (
-    <Modal open title={title} width={width} onCancel={onClose} footer={footer ?? null} destroyOnHidden>
-      <Descriptions bordered size="small" column={1} style={{ marginTop: 12 }}
-        items={items.map((x, i) => ({ key: i, label: x.label, children: x.value, span: x.span }))} />
+    <Drawer open placement="right" size={panelWidth(width)} onClose={onClose} destroyOnHidden className="dr dr-view"
+      title={<PanelHead tone="view" title={title} sub={sub} />}
+      footer={
+        <Flex align="center" gap={8} wrap>
+          <span className="dr-foot-note" />
+          {footer}
+          <Button onClick={onClose}>Close</Button>
+        </Flex>
+      }>
+      {items.length > 0 && (
+        <Descriptions bordered size="small" column={1}
+          items={items.map((x, i) => ({ key: i, label: x.label, children: x.value, span: x.span }))} />
+      )}
       {children}
-    </Modal>
+    </Drawer>
   )
+}
+
+// A failed page load: shown in place of the page (the error itself is also toasted).
+export function LoadFailed({ error, retry }: { error: string; retry?: () => void }) {
+  return <Result status="warning" title="Couldn't load this" subTitle={error} extra={retry && <Button onClick={retry}>Try again</Button>} />
 }
 
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'warn' }) {

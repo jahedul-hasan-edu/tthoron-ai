@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Breadcrumb, Button, Card, Col, Descriptions, Form, Input, InputNumber, Row, Segmented, Skeleton, Space, Tabs, Tag, Typography } from 'antd'
+import { Breadcrumb, Empty, Button, Card, Col, Descriptions, Form, Input, InputNumber, Row, Segmented, Skeleton, Space, Tabs, Tag, Typography } from 'antd'
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons'
 import { credits, taka } from '../../api'
 import { apost, short, when, type Mutation } from '../api'
 import { DataTable, type DCol } from '../DataTable'
-import { FormModal, Mono, PageHead, Stat, Status, useAdmin, useLoad, useReload, useReport } from '../ui'
+import { FormModal, LoadFailed, Mono, PageHead, Stat, Status, useAdmin, useLoad, useReload, useReport } from '../ui'
 import { DeleteUser, DevicesPanel, RISKS, UserForm, type UserRow as U } from './UserForms'
 
 export const PLAN_OPTS = [{ value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]
@@ -100,7 +100,7 @@ export function UserDetail() {
   const [contact, setContact] = useState<{ email: string; phone: string } | null>(null)
   const [ledgerKey, bumpLedger] = useReload()
   const report = useReport()
-  if (error) return <Alert type="error" showIcon title={error} />
+  if (error && !d) return <LoadFailed error={error} />
   if (!d) return <Skeleton active />
   const u = d.user
   const ws = u.workspace_id
@@ -144,8 +144,8 @@ export function UserDetail() {
       )}
 
       <Tabs destroyOnHidden items={[
-        { key: 'ledger', label: 'Ledger', children: ws ? <DataTable<Ledger> path={`/workspaces/${ws}/ledger`} columns={ledgerCols} reload={ledgerKey} searchPlaceholder="Description or admin" /> : <Alert title="No wallet." /> },
-        { key: 'grants', label: 'Grants', children: ws ? <DataTable<Grant> path={`/workspaces/${ws}/grants`} columns={grantCols} reload={ledgerKey} searchPlaceholder="Reference" /> : <Alert title="No wallet." /> },
+        { key: 'ledger', label: 'Ledger', children: ws ? <DataTable<Ledger> path={`/workspaces/${ws}/ledger`} columns={ledgerCols} reload={ledgerKey} searchPlaceholder="Description or admin" /> : <Empty description="No wallet." /> },
+        { key: 'grants', label: 'Grants', children: ws ? <DataTable<Grant> path={`/workspaces/${ws}/grants`} columns={grantCols} reload={ledgerKey} searchPlaceholder="Reference" /> : <Empty description="No wallet." /> },
         { key: 'sessions', label: 'Sessions', children: <DataTable<Session> path={`/users/${id}/sessions`} columns={sessionCols} reload={ledgerKey} searchPlaceholder="Device or IP" /> },
         { key: 'devices', label: `Devices (${u.devices})`, children: <DevicesPanel userId={id} onChange={reload} /> },
         { key: 'payments', label: 'Payments', children: <DataTable<Pay> path={`/payments?user_id=${id}`} columns={payCols} searchPlaceholder="Payment ID or reference" /> },
